@@ -23,10 +23,11 @@ async function api(path, options = {}) {
   try {
     response = await fetch("/api" + path, { ...options, headers });
   } catch {
-    throw new Error("The program is not running. Start it again with Start.bat.");
+    throw new Error(state.online ? "No connection to the program. Check the internet." : "The program is not running. Start it again with Start.bat.");
   }
   if (!response.ok) {
     const problem = await response.json().catch(() => ({}));
+    if (response.status === 401 && path !== "/login") { signIn(); throw new Error(""); }
     throw new Error(typeof problem.detail === "string" ? problem.detail : "This entry is not valid.");
   }
   return options.raw ? response : response.json();
@@ -42,7 +43,7 @@ async function refresh() {
   try {
     const now = await api("/state");
     const before = state.documents.find((d) => d.id === state.open);
-    Object.assign(state, { documents: now.documents, ai: now.ai, hasKey: now.has_key });
+    Object.assign(state, { documents: now.documents, ai: now.ai, hasKey: now.has_key, online: now.online });
     const text = JSON.stringify([now, state.open, state.filter]);
     if (text !== lastList) { lastList = text; drawList(); drawAi(); }
     const open = state.documents.find((d) => d.id === state.open);
@@ -68,7 +69,7 @@ function drawList() {
     else if (d.state === "done") line = [d.status === "review" ? "Review" : "Accepted", (d.type || "").replace("_", " "), d.total && `${d.total} ${d.currency || ""}`].filter(Boolean).join(" · ");
     const button = el("button", { className: busy(d) ? "busy" : d.state === "failed" ? "failed" : d.status, title: d.name }, el("i", { className: "dot" }), el("strong", { textContent: d.name }), el("span", { textContent: line }));
     button.setAttribute("aria-current", d.id === state.open);
-    button.onclick = attempt(() => show(d.id));
+    button.onclick = attempt(async () => { await show(d.id); if (small("(max-width: 760px)")) view("page"); });
     return el("li", {}, button);
   }));
 }
@@ -95,6 +96,7 @@ function drawViewer() {
   $("docName").textContent = d.name;
   const ready = Boolean(state.data);
   $("page").hidden = !ready;
+  $("wait").hidden = !busy(d);
   $("pageText").textContent = ready ? `${state.page} / ${state.data.pages}` : "";
   $("prev").disabled = !ready || state.page <= 1;
   $("next").disabled = !ready || state.page >= state.data.pages;
@@ -197,7 +199,7 @@ function drawTurn(question, reply) {
     for (const s of reply.sources) {
       const button = el("button", { className: "source", title: "Open this page" }, el("b", { textContent: `${s.document}, page ${s.page}` }), `“${s.text}”`);
       button.disabled = !s.id;
-      button.onclick = attempt(() => show(s.id, s.page));
+      button.onclick = attempt(async () => { await show(s.id, s.page); if (small("(max-width: 1080px)")) view("page"); });
       box.append(button);
     }
     if (reply.warning) box.append(el("div", { className: "hint", textContent: reply.warning }));
@@ -250,17 +252,41 @@ function tab(name) {
   }
   if (name === "ask") $("talk").scrollTop = $("talk").scrollHeight;
 }
-$("tabData").onclick = () => tab("data");
-$("tabAsk").onclick = () => tab("ask");
+$("tabData").onclick = () => view("data");
+$("tabAsk").onclick = () => view("ask");
+
+// Phones and tablets show one view at a time. On a wide screen only the tabs change.
+const small = (query) => matchMedia(query).matches;
+function view(name) {
+  document.body.dataset.view = name;
+  for (const b of $("views").children) b.setAttribute("aria-current", b.dataset.view === name);
+  if (name === "data" || name === "ask") tab(name);
+}
+for (const b of $("views").children) b.onclick = () => view(b.dataset.view);
+
+// --- sign in, only when the program runs online
+function signIn() {
+  $("login").hidden = false;
+  $("password").focus();
+}
+$("login").onsubmit = async (event) => {
+  event.preventDefault();
+  try {
+    await api("/login", { method: "POST", json: { password: $("password").value } });
+    location.reload();
+  } catch (error) { $("loginError").textContent = error.message; }
+};
+$("logout").onclick = attempt(async () => { await api("/logout", { method: "POST" }); location.reload(); });
 
 // --- AI settings
 function drawAi() {
   $("aiButton").classList.toggle("on", state.ai);
   $("aiText").textContent = state.ai ? "AI on" : state.hasKey ? "AI off" : "Connect AI";
   $("aiSwitch").checked = state.ai;
+  $("logout").hidden = !state.online;
   $("aiSwitch").disabled = !state.hasKey;
-  $("aiHint").textContent = !state.hasKey ? "Enter a key first. Until then everything stays on this computer."
-    : state.ai ? "The content of your documents is sent to Google Gemini." : "Nothing leaves this computer.";
+  $("aiHint").textContent = !state.hasKey ? `Enter a key first. Until then nothing is sent to an AI.`
+    : state.ai ? "The content of your documents is sent to Google Gemini." : "Nothing is sent to an AI.";
 }
 const openAi = () => { $("keyError").textContent = ""; $("aiDialog").showModal(); };
 $("aiButton").onclick = openAi;
@@ -317,13 +343,13 @@ for (const button of document.querySelectorAll("[data-kind]")) {
     const link = el("a", { href: URL.createObjectURL(await response.blob()), download: `Documents ${new Date().toLocaleDateString("sv")}.${button.dataset.kind}` });
     link.click();
     setTimeout(() => URL.revokeObjectURL(link.href), 10000);
-    say("Saved in your Downloads folder.");
+    say("The file was downloaded.");
   });
 }
 
 // --- everything else
-for (const id of ["add", "add2"]) $(id).onclick = () => $("files").click();
-$("files").onchange = () => { const files = [...$("files").files]; $("files").value = ""; upload(files); };
+for (const [button, input] of [["add", "files"], ["add2", "files"], ["photo", "camera"], ["photo2", "camera"]]) $(button).onclick = () => $(input).click();
+for (const id of ["files", "camera"]) $(id).onchange = () => { const files = [...$(id).files]; $(id).value = ""; upload(files); };
 for (const button of document.querySelectorAll("[data-filter]")) {
   button.onclick = () => {
     state.filter = button.dataset.filter;
@@ -335,6 +361,14 @@ const turn = (step) => { state.page += step; drawViewer(); $("sheet").scrollTop 
 $("prev").onclick = () => turn(-1);
 $("next").onclick = () => turn(1);
 $("zoom").onclick = () => $("zoom").setAttribute("aria-pressed", $("sheet").classList.toggle("zoomed"));
+// Swipe to turn the page on a touch screen.
+let touch = null;
+$("sheet").addEventListener("touchstart", (e) => (touch = e.touches.length === 1 ? e.touches[0] : null), { passive: true });
+$("sheet").addEventListener("touchend", (e) => {
+  if (!touch || $("sheet").classList.contains("zoomed") || (window.visualViewport?.scale || 1) > 1.05) return;
+  const x = e.changedTouches[0].clientX - touch.clientX, y = e.changedTouches[0].clientY - touch.clientY;
+  if (Math.abs(x) > 60 && Math.abs(x) > 2 * Math.abs(y)) { const button = $(x < 0 ? "next" : "prev"); if (!button.disabled) button.click(); }
+}, { passive: true });
 let inside = 0;
 const hasFiles = (e) => [...(e.dataTransfer?.types || [])].includes("Files");
 addEventListener("dragenter", (e) => { if (hasFiles(e)) { inside++; $("dropHere").hidden = false; } });
@@ -342,6 +376,6 @@ addEventListener("dragleave", (e) => { if (hasFiles(e) && --inside <= 0) { insid
 addEventListener("dragover", (e) => hasFiles(e) && e.preventDefault());
 addEventListener("drop", (e) => { if (hasFiles(e)) { e.preventDefault(); inside = 0; $("dropHere").hidden = true; upload([...e.dataTransfer.files]); } });
 
-if (location.hash === "#ask") tab("ask");
+view(["page", "data", "ask"].find((v) => location.hash === "#" + v) || (small("(max-width: 760px)") ? "docs" : small("(max-width: 1080px)") ? "page" : "data"));
 refresh();
 attempt(drawTalk)();

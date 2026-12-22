@@ -177,3 +177,62 @@ def test_layouts(app, invoice):
 def test_questions_need_a_document(app):
     assert app.post("/api/chat", json={"question": "Hello?"}).status_code == 409
     assert app.post("/api/chat", json={"question": ""}).status_code == 422
+
+
+# --- online use
+
+PASSWORD = "correct horse battery"
+
+
+def online(folder, password=PASSWORD):
+    return TestClient(web.create_app(folder, "docs.example.com", password), base_url="https://docs.example.com", headers=SAFE)
+
+
+def test_online_needs_a_long_password(tmp_path):
+    with pytest.raises(ValueError):
+        web.create_app(tmp_path, "docs.example.com", "short")
+
+
+def test_online_shows_nothing_before_sign_in(tmp_path):
+    with online(tmp_path) as c:
+        assert c.get("/").status_code == 200
+        for method, path in [("GET", "/api/state"), ("GET", "/api/chat"), ("GET", "/api/export/xlsx"), ("GET", "/api/documents/x/pages/1"),
+                             ("POST", "/api/key"), ("POST", "/api/documents"), ("DELETE", "/api/documents/x"), ("PUT", "/api/layouts/x")]:
+            assert c.request(method, path).status_code == 401, path
+        assert c.get("/api/state", headers={"Host": "other.example.com"}).status_code == 403
+        for cookie in ("", "9999999999.", "9999999999.abc", "²." + "a" * 64, "x.y"):
+            assert c.get("/api/state", headers={"Cookie": f"{web.COOKIE}={cookie}".encode()}).status_code == 401
+
+
+def test_online_sign_in_and_out(tmp_path):
+    with online(tmp_path) as c:
+        assert c.post("/api/login", json={"password": "wrong"}).status_code == 403
+        reply = c.post("/api/login", json={"password": PASSWORD})
+        assert reply.status_code == 200
+        for part in ("Secure", "HttpOnly", "SameSite=strict", "Path=/"):
+            assert part in reply.headers["set-cookie"]
+        assert c.get("/api/state").json()["online"] is True
+        session = c.cookies[web.COOKIE]
+        assert c.post("/api/logout").status_code == 200
+        assert c.get("/api/state").status_code == 401
+    with online(tmp_path, "a new long password") as c:  # a new password ends old sessions
+        assert c.get("/api/state", headers={"Cookie": f"{web.COOKIE}={session}"}).status_code == 401
+
+
+def test_online_session_expires(tmp_path, monkeypatch):
+    with online(tmp_path) as c:
+        monkeypatch.setattr(web, "STAY", -10)
+        session = c.post("/api/login", json={"password": PASSWORD}).headers["set-cookie"].split("=", 1)[1].split(";")[0]
+        assert c.get("/api/state", headers={"Cookie": f"{web.COOKIE}={session}"}).status_code == 401
+
+
+def test_online_stops_guessing(tmp_path):
+    with online(tmp_path) as c:
+        for _ in range(web.MAX_WRONG):
+            c.post("/api/login", json={"password": "wrong"})
+        assert c.post("/api/login", json={"password": PASSWORD}).status_code == 429
+
+
+def test_on_this_computer_no_password_is_needed(app):
+    assert app.get("/api/state").json()["online"] is False
+    assert app.post("/api/login", json={"password": "x"}).status_code == 404

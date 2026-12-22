@@ -11,6 +11,7 @@ Give it a PDF, a scan or a photo. It reads the document, checks the data, answer
 - **Checks instead of guessing:** sums, VAT, dates, duplicates, scan quality. A value that the AI invents and that is not on the page goes to review.
 - **Conversation (with AI):** ask in any language. Answers come with file, page and quote. The program checks that the quote is really there, and it does the arithmetic itself. Without AI, it shows the best matching passages.
 - **Keeps your work:** documents, corrections and the conversation are still there after a restart.
+- **Works on phone, tablet and laptop:** on a phone you can photograph a document, swipe through pages and add the program to the home screen.
 - **Excel, CSV and JSON:** real numbers and dates, your own column layout for each client.
 
 ## Start on Windows
@@ -33,7 +34,11 @@ Whole folder at once, can be stopped and continued:
 - **AI on:** document text, and pictures of scanned pages, go to Google Gemini. Use client documents only if the client agrees, and read Google's terms for your kind of key.
 - The key is stored only in `.env`, which Git ignores. Original files are never changed.
 - Your documents and results are kept in the `data` folder. Remove a document in the program to delete its copy.
-- The server answers only on this computer and refuses requests from other websites.
+- On your own computer the server answers only there. Online it answers only after sign-in. Requests from other websites are refused.
+
+## Online, for one owner
+
+Set `APP_HOST` (for example `docs.example.com`) and `APP_PASSWORD` (at least 12 characters), then run `python -m docassistant.web` behind HTTPS. The server needs Tesseract and a disk that keeps the `data` folder. This mode is tested on a computer, not yet on a hosting service.
 
 ## Back up and update
 

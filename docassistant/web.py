@@ -1,13 +1,21 @@
-"""The web server (FastAPI). It answers only on this computer.
+"""The web server (FastAPI).
 
     python -m docassistant.web
+
+Normally it answers only on this computer. It can also run online for one owner:
+APP_HOST is then the public address (docs.example.com) and APP_PASSWORD the password.
+An online server must be behind HTTPS, which hosting services provide.
 """
 from __future__ import annotations
 
+import hashlib
+import hmac
 import io
 import re
+import secrets
 import socket
 import threading
+import time
 import webbrowser
 from contextlib import asynccontextmanager
 from datetime import date
@@ -29,6 +37,8 @@ from .store import Entry, Store
 HOST, PORT = "127.0.0.1", 8620
 PAGES = Path(__file__).resolve().parent / "static"
 LOCAL = {"127.0.0.1", "localhost"}
+COOKIE, STAY = "__Host-session", 30 * 24 * 3600
+MAX_WRONG, WRONG_TIME = 20, 15 * 60
 SAFE_HEADERS = {
     "Content-Security-Policy": "default-src 'self'; img-src 'self' blob: data:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
     "X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY", "Referrer-Policy": "no-referrer", "Cache-Control": "no-store",
@@ -48,6 +58,10 @@ class Key(BaseModel):
     key: str = Field(min_length=10, max_length=300, pattern=r"^[\w.\-]+$")
 
 
+class Password(BaseModel):
+    password: str = Field(max_length=300)
+
+
 class Switch(BaseModel):
     on: bool
 
@@ -57,7 +71,12 @@ class Layout(BaseModel):
     names: dict[str, str] = {}
 
 
-def create_app(folder: Path | None = None) -> FastAPI:
+def create_app(folder: Path | None = None, host: str = "", password: str = "") -> FastAPI:
+    """Without a host it is private to this computer. With a host, everything needs the password."""
+    if host and len(password) < 12:
+        raise ValueError("Online use needs an APP_PASSWORD with at least 12 characters.")
+    allowed, wrong_tries = {host} if host else LOCAL, []
+
     @asynccontextmanager
     async def life(app: FastAPI):
         app.state.store = Store(folder or settings.ROOT / "data")
@@ -77,16 +96,29 @@ def create_app(folder: Path | None = None) -> FastAPI:
             raise HTTPException(409, "This document is not read yet.")
         return found
 
+    def sign(until: str) -> str:
+        secret = store().option("session_secret", "")
+        if not secret:
+            secret = secrets.token_hex(32)
+            store().set_option("session_secret", secret)
+        return hmac.new(f"{secret}{password}".encode(), until.encode(), hashlib.sha256).hexdigest()
+
+    def signed_in(request: Request) -> bool:
+        until, _, signature = request.cookies.get(COOKIE, "").partition(".")
+        return until.isascii() and until.isdigit() and int(until) > time.time() and hmac.compare_digest(signature.encode(), sign(until).encode())
+
     @app.middleware("http")
-    async def only_this_computer(request: Request, call_next):
+    async def guard(request: Request, call_next):
         # Another website open in the same browser must not be able to read or change anything here.
-        if (request.url.hostname or "") not in LOCAL:
-            return JSONResponse({"detail": "Only for this computer."}, 403)
+        if (request.url.hostname or "") not in allowed:
+            return JSONResponse({"detail": "Wrong address."}, 403)
         origin = request.headers.get("origin")
         if request.method not in ("GET", "HEAD") and (
             (origin and urlsplit(origin).netloc != request.headers.get("host")) or request.headers.get("x-app") != "docassistant"
         ):
             return JSONResponse({"detail": "Not allowed."}, 403)
+        if host and request.url.path.startswith("/api/") and request.url.path != "/api/login" and not signed_in(request):
+            return JSONResponse({"detail": "Sign in first."}, 401)
         response = await call_next(request)
         response.headers.update(SAFE_HEADERS)
         return response
@@ -119,6 +151,30 @@ def create_app(folder: Path | None = None) -> FastAPI:
             "text": [{"page": p.number, "text": p.text, "source": p.source, "confidence": round(p.confidence)} for p in e.document.pages],
         }
 
+    # --- sign in (online only)
+
+    @app.post("/api/login")
+    def login(body: Password):
+        if not host:
+            raise HTTPException(404, "Not needed on this computer.")
+        now = time.time()
+        wrong_tries[:] = [t for t in wrong_tries if t > now - WRONG_TIME]
+        if len(wrong_tries) >= MAX_WRONG:
+            raise HTTPException(429, "Too many wrong passwords. Try again in 15 minutes.")
+        if not hmac.compare_digest(body.password.encode(), password.encode()):
+            wrong_tries.append(now)
+            raise HTTPException(403, "This password is not right.")
+        until = str(int(now) + STAY)
+        reply = JSONResponse({"ok": True})
+        reply.set_cookie(COOKIE, f"{until}.{sign(until)}", max_age=STAY, path="/", secure=True, httponly=True, samesite="strict")
+        return reply
+
+    @app.post("/api/logout")
+    def logout():
+        reply = JSONResponse({"ok": True})
+        reply.delete_cookie(COOKIE, path="/", secure=True, httponly=True, samesite="strict")
+        return reply
+
     # --- state and AI
 
     @app.get("/api/state")
@@ -126,7 +182,7 @@ def create_app(folder: Path | None = None) -> FastAPI:
         key = bool(settings.get("GEMINI_API_KEY"))
         with store().lock:  # never show a result before its checks are done
             documents = [short(e) for e in store().entries.values()]
-        return {"has_key": key, "ai": key and store().option("use_ai", True), "documents": documents}
+        return {"online": bool(host), "has_key": key, "ai": key and store().option("use_ai", True), "documents": documents}
 
     @app.post("/api/key")
     def save_key(body: Key):
@@ -293,6 +349,11 @@ def create_app(folder: Path | None = None) -> FastAPI:
 def main() -> None:
     import uvicorn
 
+    public = settings.get("APP_HOST")
+    if public:
+        app = create_app(host=public, password=settings.get("APP_PASSWORD"))
+        uvicorn.run(app, host="0.0.0.0", port=int(settings.get("PORT", str(PORT))), log_level="warning")
+        return
     address = f"http://{HOST}:{PORT}"
     with socket.socket() as test:
         running = test.connect_ex((HOST, PORT)) == 0

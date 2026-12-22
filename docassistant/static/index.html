@@ -2,12 +2,25 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#16201e" media="(prefers-color-scheme: dark)">
+<link rel="manifest" href="/static/app.webmanifest">
+<link rel="apple-touch-icon" href="/static/icon-180.png">
 <title>AI Document Assistant</title>
 <link rel="icon" href="/static/icon.svg">
 <link rel="stylesheet" href="/static/style.css">
 </head>
-<body>
+<body data-view="docs">
+<form id="login" hidden>
+  <img src="/static/icon.svg" alt="" width="56" height="56">
+  <h1>AI Document Assistant</h1>
+  <label for="password">Password</label>
+  <input type="text" name="username" autocomplete="username" value="owner" hidden>
+  <input id="password" type="password" autocomplete="current-password" required>
+  <p class="error" id="loginError" role="alert"></p>
+  <button class="main big">Sign in</button>
+</form>
 <header>
   <img src="/static/icon.svg" alt="" width="30" height="30">
   <h1>AI Document Assistant</h1>
@@ -19,6 +32,8 @@
 <main id="app">
   <aside aria-label="Documents">
     <button id="add" class="drop"><b>Add documents</b><span>or drop them anywhere</span></button>
+    <button id="photo" class="camera">Take a photo</button>
+    <input id="camera" type="file" accept="image/*" capture="environment" hidden aria-label="Take a photo of a document">
     <input id="files" type="file" multiple hidden aria-label="Choose documents">
     <div class="filters" role="group" aria-label="Filter">
       <button data-filter="all" class="on">All <b id="nAll">0</b></button>
@@ -32,7 +47,7 @@
     <div id="welcome">
       <h2>Give me a document.<br>Then ask me anything about it.</h2>
       <p>PDFs, scans, photos and other pictures, in German and English.</p>
-      <button id="add2" class="main big">Choose documents</button>
+      <div class="start"><button id="add2" class="main big">Choose documents</button><button id="photo2" class="camera big">Take a photo</button></div>
       <ul>
         <li><b>Reads</b>every page, also crooked scans and phone photos</li>
         <li><b>Checks</b>sums, VAT, dates and duplicates</li>
@@ -45,7 +60,7 @@
         <button id="prev" aria-label="Previous page">‹</button><span id="pageText"></span><button id="next" aria-label="Next page">›</button>
         <button id="zoom" aria-pressed="false">Zoom</button>
       </div>
-      <div id="sheet"><img id="page" alt=""></div>
+      <div id="sheet"><p id="wait" hidden>This document is being read ...</p><img id="page" alt=""></div>
     </div>
   </section>
 
@@ -68,6 +83,12 @@
     </div>
   </section>
 </main>
+<nav id="views" aria-label="Views">
+  <button data-view="docs"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16M4 12h16M4 19h10"/></svg>Documents</button>
+  <button data-view="page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6zM14 3v5h5"/></svg>Page</button>
+  <button data-view="data"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM4 10h16M10 10v9"/></svg>Data</button>
+  <button data-view="ask"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H11l-5 4v-4H4z"/></svg>Ask</button>
+</nav>
 
 <dialog id="aiDialog">
   <h2>AI settings</h2>
@@ -75,10 +96,10 @@
   <form id="keyForm">
     <label for="key">Gemini API key</label>
     <div class="line"><input id="key" type="password" autocomplete="off" spellcheck="false"><button class="main">Save</button></div>
-    <small>Create a key at <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Google AI Studio</a>. It is stored only on this computer.</small>
+    <small>Create a key at <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Google AI Studio</a>. It is stored only with this program.</small>
     <p class="error" id="keyError" role="alert"></p>
   </form>
-  <form method="dialog"><button>Close</button></form>
+  <div class="line"><form method="dialog"><button>Close</button></form><button id="logout" hidden>Sign out</button></div>
 </dialog>
 
 <dialog id="exportDialog">

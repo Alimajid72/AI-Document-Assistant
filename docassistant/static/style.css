@@ -10,7 +10,7 @@
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
-body { margin: 0; height: 100dvh; display: grid; grid-template-rows: auto 1fr; background: var(--ground); color: var(--ink); }
+body { margin: 0; height: 100dvh; display: grid; grid-template-rows: auto minmax(0, 1fr); background: var(--ground); color: var(--ink); }
 h1, h2, h3, p, ul { margin: 0; padding: 0; }
 button, input, select, textarea { font: inherit; color: inherit; }
 button { border: 1px solid var(--line); background: var(--panel); border-radius: 8px; padding: 6px 13px; cursor: pointer; }
@@ -28,7 +28,7 @@ input:not([type=checkbox]), select, textarea { width: 100%; color: var(--ink); b
 
 header { display: flex; align-items: center; gap: 10px; padding: 10px 18px; background: var(--panel); border-bottom: 1px solid var(--line); }
 h1 { font-size: 17px; font-weight: 650; }
-.pill { border-radius: 99px; display: flex; align-items: center; gap: 8px; }
+.pill { white-space: nowrap; border-radius: 99px; display: flex; align-items: center; gap: 8px; }
 .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--quiet); flex: none; }
 .pill.on .dot { background: var(--good); }
 
@@ -128,14 +128,48 @@ input[type=checkbox] { accent-color: var(--brand); width: 17px; height: 17px; ve
 #message { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); background: var(--ink); color: var(--panel); padding: 10px 17px; border-radius: 10px; max-width: 90vw; z-index: 6; }
 #message:empty { display: none; }
 
+#wait { text-align: center; color: var(--quiet); padding: 40px 10px; }
+.start { display: flex; flex-wrap: wrap; gap: 10px; }
+.camera, #views { display: none; }
+@media (pointer: coarse) { .camera { display: block; } .drop span { display: none; } }
+
+#login { position: fixed; inset: 0; z-index: 10; background: var(--ground); display: grid; align-content: center; justify-content: center; grid-template-columns: min(330px, 86vw); gap: 10px; }
+#login h1 { font-size: 24px; margin-bottom: 14px; }
+
+/* Phone and tablet: one view at a time, chosen at the bottom. A tablet keeps the list on the left. */
 @media (max-width: 1080px) {
-  body { height: auto; min-height: 100dvh; }
-  main { grid-template-columns: 1fr; }
-  aside, #side { border: 0; border-bottom: 1px solid var(--line); }
-  #list { max-height: 210px; }
-  #sheet { max-height: 62vh; }
-  #sheet:not(.zoomed) img { max-height: 58vh; }
-  #ask { height: 72vh; }
+  body { grid-template-rows: auto minmax(0, 1fr) auto; }
+  header { padding-top: max(10px, env(safe-area-inset-top)); }
+  button { min-height: 44px; }
+  .link, .filters button { min-height: 36px; }
+  input:not([type=checkbox]), select, textarea { font-size: 16px; min-height: 44px; }  /* iPhones zoom in on smaller text */
+  .fields .actions button { width: 100%; }
+  main { grid-template-columns: 250px minmax(0, 1fr); }
+  #side { border: 0; }
+  .tabs { display: none; }
+  body[data-view=data] #viewer, body[data-view=ask] #viewer, body[data-view=page] #side, body[data-view=docs] #side { display: none; }
+  main.empty #viewer { display: grid !important; overflow-y: auto; }
+  #views { display: grid; grid-template-columns: repeat(4, 1fr); background: var(--panel); border-top: 1px solid var(--line); padding: 4px max(6px, env(safe-area-inset-right)) max(4px, env(safe-area-inset-bottom)) max(6px, env(safe-area-inset-left)); }
+  main.empty + #views { display: none; }
+  #views button { border: 0; background: none; color: var(--quiet); display: grid; justify-items: center; gap: 1px; font-size: 12.5px; padding: 5px 2px; }
+  #views svg { width: 23px; height: 23px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linejoin: round; stroke-linecap: round; }
+  #views [aria-current=true] { color: var(--brand); font-weight: 650; }
+  #sheet.zoomed img { width: 240%; }
 }
-@media (max-width: 520px) { header { padding: 10px 12px; } h1 { font-size: 15px; line-height: 1.2; } }
+@media (min-width: 761px) and (max-width: 1080px) {
+  #views { grid-template-columns: repeat(3, 1fr); }
+  #views [data-view=docs] { display: none; }
+}
+@media (max-width: 760px) {
+  main { grid-template-columns: minmax(0, 1fr); }
+  aside { border: 0; }
+  body:not([data-view=docs]) aside, body[data-view=docs] #viewer { display: none; }
+  #list strong { font-size: 16px; }
+  #welcome { padding: 22px; align-self: start; }
+  #welcome ul { margin-top: 32px; gap: 14px; }
+  h1 { font-size: 16px; line-height: 1.2; }
+  #message { bottom: calc(76px + env(safe-area-inset-bottom)); width: max-content; }
+}
+@media (max-width: 400px) { header { padding-inline: 10px; gap: 7px; } header h1 { font-size: 14.5px; } header button { padding-inline: 10px; } }
+@media (max-width: 360px) { header h1 { position: absolute; opacity: 0; pointer-events: none; } .bar { padding-inline: 10px; gap: 5px; } }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
