@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI Document Assistant</title>
+<link rel="icon" href="/static/icon.svg">
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header>
+  <img src="/static/icon.svg" alt="" width="30" height="30">
+  <h1>AI Document Assistant</h1>
+  <span class="grow"></span>
+  <button id="aiButton" class="pill" aria-haspopup="dialog"><i class="dot"></i><span id="aiText"></span></button>
+  <button id="exportButton" class="main" aria-haspopup="dialog">Export</button>
+</header>
+
+<main id="app">
+  <aside aria-label="Documents">
+    <button id="add" class="drop"><b>Add documents</b><span>or drop them anywhere</span></button>
+    <input id="files" type="file" multiple hidden aria-label="Choose documents">
+    <div class="filters" role="group" aria-label="Filter">
+      <button data-filter="all" class="on">All <b id="nAll">0</b></button>
+      <button data-filter="review">Review <b id="nReview">0</b></button>
+      <button data-filter="accepted">Accepted <b id="nAccepted">0</b></button>
+    </div>
+    <ul id="list"></ul>
+  </aside>
+
+  <section id="viewer" aria-label="Page">
+    <div id="welcome">
+      <h2>Give me a document.<br>Then ask me anything about it.</h2>
+      <p>PDFs, scans, photos and other pictures, in German and English.</p>
+      <button id="add2" class="main big">Choose documents</button>
+      <ul>
+        <li><b>Reads</b>every page, also crooked scans and phone photos</li>
+        <li><b>Checks</b>sums, VAT, dates and duplicates</li>
+        <li><b>Answers</b>with file, page and quote</li>
+      </ul>
+    </div>
+    <div id="paper" hidden>
+      <div class="bar">
+        <strong id="docName"></strong><span class="grow"></span>
+        <button id="prev" aria-label="Previous page">‹</button><span id="pageText"></span><button id="next" aria-label="Next page">›</button>
+        <button id="zoom" aria-pressed="false">Zoom</button>
+      </div>
+      <div id="sheet"><img id="page" alt=""></div>
+    </div>
+  </section>
+
+  <section id="side" aria-label="Data and questions">
+    <div class="tabs" role="tablist">
+      <button role="tab" id="tabData" aria-controls="data" aria-selected="true">Data</button>
+      <button role="tab" id="tabAsk" aria-controls="ask" aria-selected="false">Ask</button>
+    </div>
+    <div id="data" role="tabpanel" aria-labelledby="tabData"></div>
+    <div id="ask" role="tabpanel" aria-labelledby="tabAsk" hidden>
+      <div id="talk" aria-live="polite"></div>
+      <form id="askForm">
+        <label class="scope"><input type="checkbox" id="onlyThis"> Only the open document</label>
+        <div class="line">
+          <textarea id="question" rows="1" maxlength="4000" placeholder="Ask in any language" aria-label="Your question"></textarea>
+          <button class="main" aria-label="Send">Ask</button>
+        </div>
+        <button type="button" id="forget" class="link">Clear conversation</button>
+      </form>
+    </div>
+  </section>
+</main>
+
+<dialog id="aiDialog">
+  <h2>AI settings</h2>
+  <label class="switch"><input type="checkbox" id="aiSwitch"><span><b>Use AI</b><small id="aiHint"></small></span></label>
+  <form id="keyForm">
+    <label for="key">Gemini API key</label>
+    <div class="line"><input id="key" type="password" autocomplete="off" spellcheck="false"><button class="main">Save</button></div>
+    <small>Create a key at <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Google AI Studio</a>. It is stored only on this computer.</small>
+    <p class="error" id="keyError" role="alert"></p>
+  </form>
+  <form method="dialog"><button>Close</button></form>
+</dialog>
+
+<dialog id="exportDialog">
+  <h2>Export</h2>
+  <p id="exportNote"></p>
+  <label>Layout <select id="layout"></select></label>
+  <details>
+    <summary>Create a layout for a client</summary>
+    <div id="columns"></div>
+    <div class="line"><input id="layoutName" placeholder="Name of the layout" aria-label="Name of the layout"><button id="saveLayout">Save layout</button></div>
+  </details>
+  <div class="line downloads"><button class="main" data-kind="xlsx">Excel</button><button data-kind="csv">CSV</button><button data-kind="json">JSON</button></div>
+  <form method="dialog"><button>Close</button></form>
+</dialog>
+
+<div id="dropHere" hidden>Drop your documents</div>
+<div id="message" role="status"></div>
+<script src="/static/app.js"></script>
+</body>
+</html>

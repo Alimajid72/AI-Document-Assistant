@@ -1,0 +1,191 @@
+"""Open any PDF or picture and return its pages with text. The original file is never changed."""
+from __future__ import annotations
+
+import hashlib
+import io
+import re
+import threading
+from collections.abc import Callable, Iterator
+from dataclasses import dataclass, field
+from pathlib import Path
+
+import pdfplumber
+import pypdfium2 as pdfium
+from PIL import Image, ImageOps, ImageSequence
+from pillow_heif import register_heif_opener
+
+from . import ocr, settings
+
+register_heif_opener()
+Image.MAX_IMAGE_PIXELS = 200_000_000
+
+PDFIUM = threading.RLock()  # PDFium must not be used by two threads at once
+
+PICTURE_FORMATS = {"JPEG", "PNG", "WEBP", "HEIF", "AVIF", "TIFF", "BMP", "GIF", "JPEG2000", "ICO", "TGA", "PPM", "MPO"}
+
+
+class ReadingError(ValueError):
+    """The file cannot be read. The message is written for the user."""
+
+
+@dataclass
+class Page:
+    number: int
+    text: str
+    source: str  # "text" (from the PDF), "ocr" or "none"
+    confidence: float = 100.0
+    words: list[ocr.Word] = field(default_factory=list)
+    tables: list[list[list[str]]] = field(default_factory=list)
+
+
+@dataclass
+class Document:
+    name: str
+    data: bytes
+    kind: str  # "pdf" or "picture"
+    pages: list[Page]
+    fingerprint: str
+
+    @property
+    def text(self) -> str:
+        return "\n\n".join(p.text for p in self.pages)
+
+    @property
+    def scanned(self) -> bool:
+        return any(p.source == "ocr" for p in self.pages)
+
+    def picture(self, number: int, longest: int = 1600) -> Image.Image:
+        """The page as a picture, for the screen and for the AI."""
+        if self.kind == "pdf":
+            with PDFIUM:
+                pdf = pdfium.PdfDocument(self.data)
+                try:
+                    page = pdf[number - 1]
+                    return page.render(scale=longest / max(page.get_size())).to_pil().convert("RGB")
+                finally:
+                    pdf.close()
+        image = list(_frames(self.data))[number - 1]
+        image.thumbnail((longest, longest))
+        return image
+
+
+def _frames(data: bytes) -> Iterator[Image.Image]:
+    with Image.open(io.BytesIO(data)) as image:
+        several = image.format == "TIFF"
+        for frame in ImageSequence.Iterator(image) if several else [image]:
+            frame = ImageOps.exif_transpose(frame)
+            if frame.mode in ("RGBA", "LA", "P", "PA"):
+                frame = frame.convert("RGBA")
+                paper = Image.new("RGBA", frame.size, "white")
+                frame = Image.alpha_composite(paper, frame)
+            yield frame.convert("RGB")
+
+
+def _usable(text: str) -> bool:
+    """Some PDFs carry no text, or only broken characters. Those pages go through OCR."""
+    letters = re.sub(r"\s", "", text)
+    if len(letters) < 25:
+        return False
+    broken = len(re.findall(r"[\ufffd\ue000-\uf8ff\x00-\x08]|\(cid:\d+\)", text))
+    return broken / len(letters) < 0.02 and len(re.findall(r"\w", letters)) / len(letters) > 0.5
+
+
+def _pdf_words(page) -> list[ocr.Word]:
+    return [
+        ocr.Word(w["text"], 100.0, w["x0"], w["top"], w["x1"] - w["x0"], w["bottom"] - w["top"])
+        for w in page.extract_words(keep_blank_chars=False, use_text_flow=False)
+    ]
+
+
+def _ocr_page(number: int, image: Image.Image) -> Page:
+    words = ocr.read_picture(image)
+    text = ocr.lines_to_text(ocr.words_to_lines(words)) if words else ""
+    return Page(number, text, "ocr" if words else "none", ocr.quality(words), words)
+
+
+def _read_pdf(name: str, data: bytes, progress: Callable[[int, int], None] | None) -> list[Page]:
+    try:
+        with PDFIUM:
+            rendered = pdfium.PdfDocument(data)
+    except pdfium.PdfiumError as error:
+        if "password" in str(error).lower():
+            raise ReadingError(f"{name} is protected with a password. Remove the password and try again.") from None
+        raise ReadingError(f"{name} is damaged and cannot be opened.") from None
+    pages: list[Page] = []
+    try:
+        with PDFIUM:
+            count = len(rendered)
+        if count == 0:
+            raise ReadingError(f"{name} has no pages.")
+        if count > settings.MAX_PAGES:
+            raise ReadingError(f"{name} has {count} pages. The limit is {settings.MAX_PAGES}. Split the file first.")
+        try:
+            plumber = pdfplumber.open(io.BytesIO(data))
+        except Exception:
+            plumber = None  # the page pictures can still be read with OCR
+        for index in range(count):
+            page = None
+            if plumber:
+                try:
+                    source = plumber.pages[index]
+                    words = _pdf_words(source)
+                    text = ocr.lines_to_text(ocr.words_to_lines(words)) if words else ""
+                    picture_area = sum(abs(i["width"] * i["height"]) for i in source.images)
+                    mostly_picture = picture_area > 0.6 * source.width * source.height
+                    if _usable(text) and not (mostly_picture and len(text) < 200):
+                        tables = [[[c or "" for c in row] for row in t] for t in source.extract_tables() if len(t) > 1]
+                        page = Page(index + 1, text, "text", 100.0, words, tables)
+                    source.close()
+                except Exception:
+                    page = None
+            if page is None:
+                image = None
+                with PDFIUM:
+                    sheet = rendered[index]
+                    if next(iter(sheet.get_objects(max_depth=2)), None) is not None:
+                        image = sheet.render(scale=min(300 / 72, 4000 / max(sheet.get_size()))).to_pil()
+                    sheet.close()
+                page = _ocr_page(index + 1, image) if image else Page(index + 1, "", "none", 0.0)
+            pages.append(page)
+            if progress:
+                progress(index + 1, count)
+        if plumber:
+            plumber.close()
+    finally:
+        with PDFIUM:
+            rendered.close()
+    return pages
+
+
+def read(name: str, data: bytes, progress: Callable[[int, int], None] | None = None) -> Document:
+    """Read a file by its content. The name and extension do not matter."""
+    if not data:
+        raise ReadingError(f"{name} is empty.")
+    if len(data) > settings.MAX_FILE_MB * 1024 * 1024:
+        raise ReadingError(f"{name} is larger than {settings.MAX_FILE_MB} MB.")
+    fingerprint = hashlib.sha256(data).hexdigest()
+    if b"%PDF-" in data[:1024]:
+        return Document(name, data, "pdf", _read_pdf(name, data, progress), fingerprint)
+    try:
+        with Image.open(io.BytesIO(data)) as image:
+            known = image.format in PICTURE_FORMATS
+        if not known:
+            raise ReadingError(f"{name}: this picture format is not supported.")
+        frames = list(_frames(data))
+    except ReadingError:
+        raise
+    except Image.DecompressionBombError:
+        raise ReadingError(f"{name}: this picture is too large.") from None
+    except Exception:
+        raise ReadingError(f"{name} is not a PDF or picture that can be read, or it is damaged.") from None
+    pages = []
+    for number, frame in enumerate(frames, start=1):
+        pages.append(_ocr_page(number, frame))
+        if progress:
+            progress(number, len(frames))
+    return Document(name, data, "picture", pages, fingerprint)
+
+
+def read_file(path: str | Path) -> Document:
+    path = Path(path)
+    return read(path.name, path.read_bytes())

@@ -1,0 +1,7 @@
+Set: held back   Reading: rules, without AI
+Digital: 13 invoices, 104 of 104 fields correct (100.0%), 0.0 s per document
+Scanned: 7 invoices, 55 of 56 fields correct (98.2%), 6.4 s per document
+Accepted: 19, of these with a mistake: 0
+Sent to review: 1, of these with a mistake: 1
+
+The invoices are invented. Real documents can give different results.

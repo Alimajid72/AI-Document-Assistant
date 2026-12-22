@@ -1,0 +1,10 @@
+.env
+.venv/
+input/
+output/
+data/
+__pycache__/
+.pytest_cache/
+*.log
+tessdata/
+PROMPT.md

@@ -1,0 +1,15 @@
+fastapi==0.168.4
+uvicorn==0.58.0
+python-multipart==0.0.37
+pdfplumber==0.11.11
+pypdfium2==5.16.0
+pillow==13.0.0
+pillow-heif==1.9.0
+pytesseract==0.3.13
+opencv-python-headless==5.1.0.95
+openpyxl==3.1.5
+pydantic==2.14.4
+google-genai==3.12.0
+httpx2==2.18.1
+python-dotenv==1.2.4
+numpy==2.4.6

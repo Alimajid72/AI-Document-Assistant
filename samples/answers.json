@@ -1,0 +1,2220 @@
+{
+ "invoice_01.pdf": {
+  "type": "invoice",
+  "supplier": "Oakfield Tools Inc.",
+  "invoice_number": "A1007",
+  "date": "2026-09-19",
+  "currency": "USD",
+  "net": "4087.90",
+  "vat": "817.58",
+  "total": "4905.48",
+  "items": [
+   [
+    "Cable duct 2 m",
+    "10",
+    "408.79",
+    "4087.90"
+   ]
+  ],
+  "layout": 0,
+  "language": "en",
+  "scanned": false,
+  "held_back": false
+ },
+ "invoice_02.pdf": {
+  "type": "invoice",
+  "supplier": "Spreetal IT-Service GmbH",
+  "invoice_number": "RE-2026-1014",
+  "date": "2026-08-18",
+  "currency": "EUR",
+  "net": "197.25",
+  "vat": "13.81",
+  "total": "211.06",
+  "items": [
+   [
+    "Schreibtischlampe",
+    "3",
+    "65.75",
+    "197.25"
+   ]
+  ],
+  "layout": 3,
+  "language": "de",
+  "scanned": false,
+  "held_back": false
+ },
+ "invoice_03.jpg": {
+  "type": "invoice",
+  "supplier": "Granite Peak Hardware Inc.",
+  "invoice_number": "A1021",
+  "date": "2026-09-13",
+  "currency": "GBP",
+  "net": "6909.16",
+  "vat": "1381.83",
+  "total": "8290.99",
+  "items": [
+   [
+    "Flyer printing",
+    "3",
+    "235.22",
+    "705.66"
+   ],
+   [
+    "Lever arch file",
+    "25",
+    "248.14",
+    "6203.50"
+   ]
+  ],
+  "layout": 0,
+  "language": "en",
+  "scanned": true,
+  "held_back": false
+ },
+ "invoice_04.pdf": {
+  "type": "invoice",
+  "supplier": "Havelblick Druckerei GmbH",
+  "invoice_number": "RE-2026-1028",
+  "date": "2026-08-27",
+  "currency": "EUR",
+  "net": "17228.69",
+  "vat": "3273.45",
+  "total": "20502.14",
+  "items": [
+   [
+    "Ordner breit",
+    "5",
+    "278.2",
+    "1391.00"
+   ],
+   [
+    "Kopierpapier A4",
+    "1",
+    "262.84",
+    "262.84"
+   ],
+   [
+    "Druck Flyer DIN lang",
+    "10",
+    "364.86",
+    "3648.60"
+   ],
+   [
+    "Beratung vor Ort",
+    "5",
+    "77.81",
+    "389.05"
+   ],
+   [
+    "Wartung Drucker",
+    "5",
+    "333.34",
+    "1666.70"
+   ],
+   [
+    "Montage Regal",
+    "25",
+    "394.82",
+    "9870.50"
+   ]
+  ],
+  "layout": 2,
+  "language": "de",
+  "scanned": false,
+  "held_back": false
+ },
+ "invoice_05.pdf": {
+  "type": "invoice",
+  "supplier": "Silverline Web Services LLC",
+  "invoice_number": "INV-2026-1035",
+  "date": "2026-09-30",
+  "currency": "GBP",
+  "net": "12255.23",
+  "vat": "2451.05",
+  "total": "14706.28",
+  "items": [
+   [
+    "Black toner cartridge",
+    "25",
+    "33.53",
+    "838.25"
+   ],
+   [
+    "Copy paper A4",
+    "12",
+    "344.39",
+    "4132.68"
+   ],
+   [
+    "Lever arch file",
+    "12",
+    "68.72",
+    "824.64"
+   ],
+   [
+    "Desk lamp",
+    "12",
+    "409.33",
+    "4911.96"
+   ],
+   [
+    "On-site consulting",
+    "5",
+    "309.54",
+    "1547.70"
+   ]
+  ],
+  "layout": 3,
+  "language": "en",
+  "scanned": false,
+  "held_back": false
+ },
+ "invoice_06_scan.pdf": {
+  "type": "invoice",
+  "supplier": "Grünwald Gartenbau e.K.",
+  "invoice_number": "RE-2026-1042",
+  "date": "2026-05-02",
+  "currency": "EUR",
+  "net": "16148.48",
+  "vat": "3068.21",
+  "total": "19216.69",
+  "items": [
+   [
+    "Tonerkartusche schwarz",
+    "12",
+    "203.1",
+    "2437.20"
+   ],
+   [
+    "Ordner breit",
+    "10",
+    "330.42",
+    "3304.20"
+   ],
+   [
+    "Montage Regal",
+    "12",
+    "315.34",
+    "3784.08"
+   ],
+   [
+    "Kabelkanal 2 m",
+    "25",
+    "264.92",
+    "6623.00"
+   ]
+  ],
+  "layout": 1,
+  "language": "de",
+  "scanned": true,
+  "held_back": false
+ },
+ "invoice_07.pdf": {
+  "type": "invoice",
+  "supplier": "Maple Street Catering Ltd",
+  "invoice_number": "INV-2026-1049",
+  "date": "2026-09-12",
+  "currency": "EUR",
+  "net": "15569.80",
+  "vat": "3113.96",
+  "total": "18683.76",
+  "items": [
+   [
+    "Black toner cartridge",
+    "25",
+    "327.31",
+    "8182.75"
+   ],
+   [
+    "Shelf assembly",
+    "25",
+    "286.07",
+    "7151.75"
+   ],
+   [
+    "Lever arch file",
+    "10",
+    "23.53",
+    "235.30"
+   ]
+  ],
+  "layout": 3,
+  "language": "en",
+  "scanned": false,
+  "held_back": false
+ },
+ "invoice_08.pdf": {
+  "type": "invoice",
+  "supplier": "Havelblick Druckerei GmbH",
+  "invoice_number": "RE-2026-1056",
+  "date": "2026-08-27",
+  "currency": "EUR",
+  "net": "5431.97",
+  "vat": "1032.07",
+  "total": "6464.04",
+  "items": [
+   [
+    "Montage Regal",
+    "1",
+    "176.13",
+    "176.13"
+   ],
+   [
+    "Ordner breit",
+    "5",
+    "244.06",
+    "1220.30"
+   ],
+   [
+    "Kabelkanal 2 m",
+    "1",
+    "129.02",
+    "129.02"
+   ],
+   [
+    "Schreibtischlampe",
+    "12",
+    "271.05",
+    "3252.60"
+   ],
+   [
+    "Druck Flyer DIN lang",
+    "2",
+    "296.01",
+    "592.02"
+   ],
+   [
+    "Tonerkartusche schwarz",
+    "1",
+    "61.9",
+    "61.90"
+   ]
+  ],
+  "layout": 2,
+  "language": "de",
+  "scanned": false,
+  "held_back": false
+ },
+ "invoice_09.jpg": {
+  "type": "invoice",
+  "supplier": "Silverline Web Services LLC",
+  "invoice_number": "A1063",
+  "date": "2026-10-29",
+  "currency": "EUR",
+  "net": "15363.25",
+  "vat": "3072.65",
+  "total": "18435.90",
+  "items": [
+   [
+    "Cable duct 2 m",
+    "25",
+    "359.62",
+    "8990.50"
+   ],
+   [
+    "Shelf assembly",
+    "3",
+    "417.92",
+    "1253.76"
+   ],
+   [
+    "Copy paper A4",
+    "3",
+    "102.92",
+    "308.76"
+   ],
+   [
+    "Lever arch file",
+    "1",
+    "206.91",
+    "206.91"
+   ],
+   [
+    "Flyer printing",
+    "12",
+    "383.61",
+    "4603.32"
+   ]
+  ],
+  "layout": 0,
+  "language": "en",
+  "scanned": true,
+  "held_back": false
+ },
+ "invoice_10.pdf": {
+  "type": "invoice",
+  "supplier": "Spreetal IT-Service GmbH",
+  "invoice_number": "R2026/1070",
+  "date": "2026-04-29",
+  "currency": "EUR",
+  "net": "6835.53",
+  "vat": "1298.75",
+  "total": "8134.28",
+  "items": [
+   [
+    "Montage Regal",
+    "2",
+    "385.56",
+    "771.12"
+   ],
+   [
+    "Ordner breit",
+    "3",
+    "334.22",
+    "1002.66"
+   ],
+   [
+    "Kopierpapier A4",
+    "5",
+    "257.35",
+    "1286.75"
+   ],
+   [
+    "Kabelkanal 2 m",
+    "25",
+    "98.84",
+    "2471.00"
+   ],
+   [
+    "Schreibtischlampe",
+    "10",
+    "130.4",
+    "1304.00"
+   ]
+  ],
+  "layout": 1,
+  "language": "de",
+  "scanned": false,
+  "held_back": false
+ },
+ "invoice_11.pdf": {
+  "type": "invoice",
+  "supplier": "Bluebird Office Supplies Ltd",
+  "invoice_number": "INV-2026-1077",
+  "date": "2026-02-28",
+  "currency": "EUR",
+  "net": "2797.20",
+  "vat": "559.44",
+  "total": "3356.64",
+  "items": [
+   [
+    "On-site consulting",
+    "12",
+    "233.1",
+    "2797.20"
+   ]
+  ],
+  "layout": 3,
+  "language": "en",
+  "scanned": false,
+  "held_back": false
+ },
+ "invoice_12_scan.pdf": {
+  "type": "invoice",
+  "supplier": "Nordlicht Bürobedarf GmbH",
+  "invoice_number": "R2026/1084",
+  "date": "2026-09-23",
+  "currency": "EUR",
+  "net": "8440.10",
+  "vat": "1603.62",
+  "total": "10043.72",
+  "items": [
+   [
+    "Tonerkartusche schwarz",
+    "5",
+    "307.27",
+    "1536.35"
+   ],
+   [
+    "Beratung vor Ort",
+    "10",
+    "406.9",
+    "4069.00"
+   ],
+   [
+    "Kopierpapier A4",
+    "25",
+    "113.39",
+    "2834.75"
+   ]
+  ],
+  "layout": 0,
+  "language": "de",
+  "scanned": true,
+  "held_back": false
+ },
+ "invoice_13.pdf": {
+  "type": "invoice",
+  "supplier": "Granite Peak Hardware Inc.",
+  "invoice_number": "A1091",
+  "date": "2026-02-09",
+  "currency": "GBP",
+  "net": "1381.32",
+  "vat": "276.26",
+  "total": "1657.58",
+  "items": [
+   [
+    "Cable duct 2 m",
+    "12",
+    "115.11",
+    "1381.32"
+   ]
+  ],
+  "layout": 1,
+  "language": "en",
+  "scanned": false,
+  "held_back": false
+ },
+ "invoice_14.pdf": {
+  "type": "invoice",
+  "supplier": "Bäckerei Sonnenkorn OHG",
+  "invoice_number": "RE-2026-1098",
+  "date": "2026-10-10",
+  "currency": "EUR",
+  "net": "9215.39",
+  "vat": "1750.92",
+  "total": "10966.31",
+  "items": [
+   [
+    "Kabelkanal 2 m",
+    "12",
+    "348.79",
+    "4185.48"
+   ],
+   [
+    "Tonerkartusche schwarz",
+    "2",
+    "340.22",
+    "680.44"
+   ],
+   [
+    "Beratung vor Ort",
+    "2",
+    "106.61",
+    "213.22"
+   ],
+   [
+    "Druck Flyer DIN lang",
+    "12",
+    "123.4",
+    "1480.80"
+   ],
+   [
+    "Kopierpapier A4",
+    "5",
+    "180.28",
+    "901.40"
+   ],
+   [
+    "Schreibtischlampe",
+    "5",
+    "350.81",
+    "1754.05"
+   ]
+  ],
+  "layout": 0,
+  "language": "de",
+  "scanned": false,
+  "held_back": false
+ },
+ "invoice_15.jpg": {
+  "type": "invoice",
+  "supplier": "Bluebird Office Supplies Ltd",
+  "invoice_number": "INV-2026-1105",
+  "date": "2026-07-20",
+  "currency": "EUR",
+  "net": "2723.78",
+  "vat": "544.76",
+  "total": "3268.54",
+  "items": [
+   [
+    "Printer maintenance",
+    "5",
+    "273.95",
+    "1369.75"
+   ],
+   [
+    "Lever arch file",
+    "3",
+    "308.01",
+    "924.03"
+   ],
+   [
+    "Cable duct 2 m",
+    "2",
+    "215",
+    "430.00"
+   ]
+  ],
+  "layout": 3,
+  "language": "en",
+  "scanned": true,
+  "held_back": false
+ },
+ "invoice_16.pdf": {
+  "type": "invoice",
+  "supplier": "Müller & Söhne Elektro KG",
+  "invoice_number": "RE-2026-1112",
+  "date": "2026-05-03",
+  "currency": "EUR",
+  "net": "5979.70",
+  "vat": "1136.14",
+  "total": "7115.84",
+  "items": [
+   [
+    "Beratung vor Ort",
+    "2",
+    "19.31",
+    "38.62"
+   ],
+   [
+    "Druck Flyer DIN lang",
+    "3",
+    "104.23",
+    "312.69"
+   ],
+   [
+    "Ordner breit",
+    "3",
+    "369.81",
+    "1109.43"
+   ],
+   [
+    "Montage Regal",
+    "12",
+    "376.58",
+    "4518.96"
+   ]
+  ],
+  "layout": 0,
+  "language": "de",
+  "scanned": false,
+  "held_back": false
+ },
+ "invoice_17.pdf": {
+  "type": "invoice",
+  "supplier": "Bluebird Office Supplies Ltd",
+  "invoice_number": "A1119",
+  "date": "2026-11-18",
+  "currency": "GBP",
+  "net": "5416.43",
+  "vat": "1083.29",
+  "total": "6499.72",
+  "items": [
+   [
+    "Cable duct 2 m",
+    "2",
+    "67.99",
+    "135.98"
+   ],
+   [
+    "Lever arch file",
+    "25",
+    "174.32",
+    "4358.00"
+   ],
+   [
+    "Black toner cartridge",
+    "1",
+    "287.27",
+    "287.27"
+   ],
+   [
+    "Printer maintenance",
+    "2",
+    "70.99",
+    "141.98"
+   ],
+   [
+    "Flyer printing",
+    "12",
+    "41.1",
+    "493.20"
+   ]
+  ],
+  "layout": 1,
+  "language": "en",
+  "scanned": false,
+  "held_back": false
+ },
+ "invoice_18_scan.pdf": {
+  "type": "invoice",
+  "supplier": "Bäckerei Sonnenkorn OHG",
+  "invoice_number": "2026-1126",
+  "date": "2026-04-09",
+  "currency": "EUR",
+  "net": "1748.22",
+  "vat": "332.16",
+  "total": "2080.38",
+  "items": [
+   [
+    "Beratung vor Ort",
+    "3",
+    "107.26",
+    "321.78"
+   ],
+   [
+    "Ordner breit",
+    "3",
+    "169.35",
+    "508.05"
+   ],
+   [
+    "Tonerkartusche schwarz",
+    "1",
+    "10.59",
+    "10.59"
+   ],
+   [
+    "Kopierpapier A4",
+    "5",
+    "169.95",
+    "849.75"
+   ],
+   [
+    "Wartung Drucker",
+    "5",
+    "11.61",
+    "58.05"
+   ]
+  ],
+  "layout": 2,
+  "language": "de",
+  "scanned": true,
+  "held_back": false
+ },
+ "invoice_19.pdf": {
+  "type": "invoice",
+  "supplier": "Oakfield Tools Inc.",
+  "invoice_number": "A1133",
+  "date": "2026-08-26",
+  "currency": "USD",
+  "net": "20444.84",
+  "vat": "4088.97",
+  "total": "24533.81",
+  "items": [
+   [
+    "Copy paper A4",
+    "5",
+    "79.77",
+    "398.85"
+   ],
+   [
+    "Flyer printing",
+    "12",
+    "246.7",
+    "2960.40"
+   ],
+   [
+    "Printer maintenance",
+    "25",
+    "330",
+    "8250.00"
+   ],
+   [
+    "Lever arch file",
+    "12",
+    "166.37",
+    "1996.44"
+   ],
+   [
+    "Desk lamp",
+    "5",
+    "192.78",
+    "963.90"
+   ],
+   [
+    "Cable duct 2 m",
+    "25",
+    "235.01",
+    "5875.25"
+   ]
+  ],
+  "layout": 2,
+  "language": "en",
+  "scanned": false,
+  "held_back": false
+ },
+ "invoice_20.pdf": {
+  "type": "invoice",
+  "supplier": "Nordlicht Bürobedarf GmbH",
+  "invoice_number": "2026-1140",
+  "date": "2026-05-29",
+  "currency": "EUR",
+  "net": "4050.06",
+  "vat": "769.51",
+  "total": "4819.57",
+  "items": [
+   [
+    "Schreibtischlampe",
+    "10",
+    "225.95",
+    "2259.50"
+   ],
+   [
+    "Ordner breit",
+    "2",
+    "369.06",
+    "738.12"
+   ],
+   [
+    "Druck Flyer DIN lang",
+    "1",
+    "75.29",
+    "75.29"
+   ],
+   [
+    "Kabelkanal 2 m",
+    "2",
+    "407.14",
+    "814.28"
+   ],
+   [
+    "Wartung Drucker",
+    "1",
+    "79.01",
+    "79.01"
+   ],
+   [
+    "Kopierpapier A4",
+    "1",
+    "83.86",
+    "83.86"
+   ]
+  ],
+  "layout": 3,
+  "language": "de",
+  "scanned": false,
+  "held_back": false
+ },
+ "invoice_21.jpg": {
+  "type": "invoice",
+  "supplier": "Maple Street Catering Ltd",
+  "invoice_number": "INV-1147",
+  "date": "2026-06-08",
+  "currency": "GBP",
+  "net": "5459.09",
+  "vat": "1091.82",
+  "total": "6550.91",
+  "items": [
+   [
+    "Printer maintenance",
+    "2",
+    "277.39",
+    "554.78"
+   ],
+   [
+    "On-site consulting",
+    "12",
+    "145.39",
+    "1744.68"
+   ],
+   [
+    "Cable duct 2 m",
+    "25",
+    "83.55",
+    "2088.75"
+   ],
+   [
+    "Flyer printing",
+    "2",
+    "357.31",
+    "714.62"
+   ],
+   [
+    "Black toner cartridge",
+    "1",
+    "356.26",
+    "356.26"
+   ]
+  ],
+  "layout": 2,
+  "language": "en",
+  "scanned": true,
+  "held_back": false
+ },
+ "invoice_22.pdf": {
+  "type": "invoice",
+  "supplier": "Havelblick Druckerei GmbH",
+  "invoice_number": "R2026/1154",
+  "date": "2026-10-09",
+  "currency": "EUR",
+  "net": "5448.93",
+  "vat": "1035.30",
+  "total": "6484.23",
+  "items": [
+   [
+    "Wartung Drucker",
+    "2",
+    "363.9",
+    "727.80"
+   ],
+   [
+    "Schreibtischlampe",
+    "1",
+    "338.38",
+    "338.38"
+   ],
+   [
+    "Druck Flyer DIN lang",
+    "25",
+    "175.31",
+    "4382.75"
+   ]
+  ],
+  "layout": 0,
+  "language": "de",
+  "scanned": false,
+  "held_back": false
+ },
+ "invoice_23.pdf": {
+  "type": "invoice",
+  "supplier": "Granite Peak Hardware Inc.",
+  "invoice_number": "A1161",
+  "date": "2026-09-28",
+  "currency": "GBP",
+  "net": "1927.44",
+  "vat": "385.49",
+  "total": "2312.93",
+  "items": [
+   [
+    "Copy paper A4",
+    "12",
+    "160.62",
+    "1927.44"
+   ]
+  ],
+  "layout": 2,
+  "language": "en",
+  "scanned": false,
+  "held_back": false
+ },
+ "invoice_24_scan.pdf": {
+  "type": "invoice",
+  "supplier": "Nordlicht Bürobedarf GmbH",
+  "invoice_number": "2026-1168",
+  "date": "2026-04-28",
+  "currency": "EUR",
+  "net": "5668.95",
+  "vat": "1077.10",
+  "total": "6746.05",
+  "items": [
+   [
+    "Druck Flyer DIN lang",
+    "25",
+    "153.87",
+    "3846.75"
+   ],
+   [
+    "Beratung vor Ort",
+    "10",
+    "182.22",
+    "1822.20"
+   ]
+  ],
+  "layout": 3,
+  "language": "de",
+  "scanned": true,
+  "held_back": false
+ },
+ "invoice_25.pdf": {
+  "type": "invoice",
+  "supplier": "Granite Peak Hardware Inc.",
+  "invoice_number": "INV-2026-1175",
+  "date": "2026-10-29",
+  "currency": "EUR",
+  "net": "1058.10",
+  "vat": "211.62",
+  "total": "1269.72",
+  "items": [
+   [
+    "Flyer printing",
+    "5",
+    "4.98",
+    "24.90"
+   ],
+   [
+    "Printer maintenance",
+    "3",
+    "344.4",
+    "1033.20"
+   ]
+  ],
+  "layout": 3,
+  "language": "en",
+  "scanned": false,
+  "held_back": false
+ },
+ "invoice_26.pdf": {
+  "type": "invoice",
+  "supplier": "Nordlicht Bürobedarf GmbH",
+  "invoice_number": "RE-2026-1182",
+  "date": "2026-11-28",
+  "currency": "EUR",
+  "net": "2555.64",
+  "vat": "276.13",
+  "total": "2831.77",
+  "items": [
+   [
+    "Montage Regal",
+    "12",
+    "67.52",
+    "810.24"
+   ],
+   [
+    "Ordner breit",
+    "10",
+    "143.79",
+    "1437.90"
+   ],
+   [
+    "Schreibtischlampe",
+    "10",
+    "30.75",
+    "307.50"
+   ]
+  ],
+  "layout": 3,
+  "language": "de",
+  "scanned": false,
+  "held_back": false
+ },
+ "invoice_27.jpg": {
+  "type": "invoice",
+  "supplier": "Maple Street Catering Ltd",
+  "invoice_number": "A1189",
+  "date": "2026-09-26",
+  "currency": "USD",
+  "net": "3173.33",
+  "vat": "634.67",
+  "total": "3808.00",
+  "items": [
+   [
+    "Shelf assembly",
+    "1",
+    "94.49",
+    "94.49"
+   ],
+   [
+    "Desk lamp",
+    "12",
+    "256.57",
+    "3078.84"
+   ]
+  ],
+  "layout": 3,
+  "language": "en",
+  "scanned": true,
+  "held_back": false
+ },
+ "invoice_28.pdf": {
+  "type": "invoice",
+  "supplier": "Havelblick Druckerei GmbH",
+  "invoice_number": "2026-1196",
+  "date": "2026-06-05",
+  "currency": "EUR",
+  "net": "5369.61",
+  "vat": "1020.23",
+  "total": "6389.84",
+  "items": [
+   [
+    "Druck Flyer DIN lang",
+    "12",
+    "414.25",
+    "4971.00"
+   ],
+   [
+    "Kabelkanal 2 m",
+    "1",
+    "398.61",
+    "398.61"
+   ]
+  ],
+  "layout": 1,
+  "language": "de",
+  "scanned": false,
+  "held_back": false
+ },
+ "invoice_29.pdf": {
+  "type": "invoice",
+  "supplier": "Silverline Web Services LLC",
+  "invoice_number": "A1203",
+  "date": "2026-07-06",
+  "currency": "EUR",
+  "net": "7259.05",
+  "vat": "1451.81",
+  "total": "8710.86",
+  "items": [
+   [
+    "Shelf assembly",
+    "2",
+    "20.12",
+    "40.24"
+   ],
+   [
+    "Copy paper A4",
+    "1",
+    "339",
+    "339.00"
+   ],
+   [
+    "Desk lamp",
+    "12",
+    "2.8",
+    "33.60"
+   ],
+   [
+    "Printer maintenance",
+    "25",
+    "246.96",
+    "6174.00"
+   ],
+   [
+    "Lever arch file",
+    "1",
+    "242.67",
+    "242.67"
+   ],
+   [
+    "Flyer printing",
+    "3",
+    "143.18",
+    "429.54"
+   ]
+  ],
+  "layout": 3,
+  "language": "en",
+  "scanned": false,
+  "held_back": false
+ },
+ "invoice_30_scan.pdf": {
+  "type": "invoice",
+  "supplier": "Spreetal IT-Service GmbH",
+  "invoice_number": "RE-2026-1210",
+  "date": "2026-11-13",
+  "currency": "EUR",
+  "net": "3395.32",
+  "vat": "237.67",
+  "total": "3632.99",
+  "items": [
+   [
+    "Tonerkartusche schwarz",
+    "25",
+    "49.42",
+    "1235.50"
+   ],
+   [
+    "Schreibtischlampe",
+    "3",
+    "405.82",
+    "1217.46"
+   ],
+   [
+    "Druck Flyer DIN lang",
+    "12",
+    "78.53",
+    "942.36"
+   ]
+  ],
+  "layout": 1,
+  "language": "de",
+  "scanned": true,
+  "held_back": false
+ },
+ "invoice_31.pdf": {
+  "type": "invoice",
+  "supplier": "Maple Street Catering Ltd",
+  "invoice_number": "INV-1217",
+  "date": "2026-06-30",
+  "currency": "EUR",
+  "net": "5149.50",
+  "vat": "1029.90",
+  "total": "6179.40",
+  "items": [
+   [
+    "Black toner cartridge",
+    "25",
+    "205.98",
+    "5149.50"
+   ]
+  ],
+  "layout": 3,
+  "language": "en",
+  "scanned": false,
+  "held_back": false
+ },
+ "invoice_32.pdf": {
+  "type": "invoice",
+  "supplier": "Bäckerei Sonnenkorn OHG",
+  "invoice_number": "RE-2026-1224",
+  "date": "2026-04-30",
+  "currency": "EUR",
+  "net": "15152.46",
+  "vat": "2878.97",
+  "total": "18031.43",
+  "items": [
+   [
+    "Montage Regal",
+    "5",
+    "207.07",
+    "1035.35"
+   ],
+   [
+    "Beratung vor Ort",
+    "2",
+    "130.26",
+    "260.52"
+   ],
+   [
+    "Wartung Drucker",
+    "25",
+    "304.93",
+    "7623.25"
+   ],
+   [
+    "Tonerkartusche schwarz",
+    "2",
+    "229.92",
+    "459.84"
+   ],
+   [
+    "Kabelkanal 2 m",
+    "25",
+    "230.94",
+    "5773.50"
+   ]
+  ],
+  "layout": 2,
+  "language": "de",
+  "scanned": false,
+  "held_back": false
+ },
+ "invoice_33.jpg": {
+  "type": "invoice",
+  "supplier": "Maple Street Catering Ltd",
+  "invoice_number": "INV-1231",
+  "date": "2026-07-19",
+  "currency": "EUR",
+  "net": "10106.14",
+  "vat": "2021.23",
+  "total": "12127.37",
+  "items": [
+   [
+    "Printer maintenance",
+    "25",
+    "78.73",
+    "1968.25"
+   ],
+   [
+    "Flyer printing",
+    "3",
+    "176.12",
+    "528.36"
+   ],
+   [
+    "Shelf assembly",
+    "25",
+    "292.77",
+    "7319.25"
+   ],
+   [
+    "Black toner cartridge",
+    "3",
+    "96.76",
+    "290.28"
+   ]
+  ],
+  "layout": 3,
+  "language": "en",
+  "scanned": true,
+  "held_back": false
+ },
+ "invoice_34.pdf": {
+  "type": "invoice",
+  "supplier": "Havelblick Druckerei GmbH",
+  "invoice_number": "2026-1238",
+  "date": "2026-06-04",
+  "currency": "EUR",
+  "net": "9905.43",
+  "vat": "1882.03",
+  "total": "11787.46",
+  "items": [
+   [
+    "Druck Flyer DIN lang",
+    "3",
+    "269.97",
+    "809.91"
+   ],
+   [
+    "Kopierpapier A4",
+    "3",
+    "63.76",
+    "191.28"
+   ],
+   [
+    "Ordner breit",
+    "12",
+    "325.69",
+    "3908.28"
+   ],
+   [
+    "Beratung vor Ort",
+    "12",
+    "416.33",
+    "4995.96"
+   ]
+  ],
+  "layout": 0,
+  "language": "de",
+  "scanned": false,
+  "held_back": false
+ },
+ "invoice_35.pdf": {
+  "type": "invoice",
+  "supplier": "Silverline Web Services LLC",
+  "invoice_number": "A1245",
+  "date": "2026-07-04",
+  "currency": "GBP",
+  "net": "1378.20",
+  "vat": "275.64",
+  "total": "1653.84",
+  "items": [
+   [
+    "Flyer printing",
+    "12",
+    "114.85",
+    "1378.20"
+   ]
+  ],
+  "layout": 1,
+  "language": "en",
+  "scanned": false,
+  "held_back": false
+ },
+ "invoice_36_scan.pdf": {
+  "type": "invoice",
+  "supplier": "Havelblick Druckerei GmbH",
+  "invoice_number": "2026-1252",
+  "date": "2026-10-18",
+  "currency": "EUR",
+  "net": "4783.32",
+  "vat": "908.83",
+  "total": "5692.15",
+  "items": [
+   [
+    "Druck Flyer DIN lang",
+    "5",
+    "223.5",
+    "1117.50"
+   ],
+   [
+    "Tonerkartusche schwarz",
+    "1",
+    "26.07",
+    "26.07"
+   ],
+   [
+    "Montage Regal",
+    "25",
+    "145.59",
+    "3639.75"
+   ]
+  ],
+  "layout": 0,
+  "language": "de",
+  "scanned": true,
+  "held_back": false
+ },
+ "invoice_37.pdf": {
+  "type": "invoice",
+  "supplier": "Silverline Web Services LLC",
+  "invoice_number": "INV-2026-1259",
+  "date": "2026-09-25",
+  "currency": "USD",
+  "net": "5182.33",
+  "vat": "1036.47",
+  "total": "6218.80",
+  "items": [
+   [
+    "On-site consulting",
+    "1",
+    "103.62",
+    "103.62"
+   ],
+   [
+    "Desk lamp",
+    "3",
+    "145.28",
+    "435.84"
+   ],
+   [
+    "Lever arch file",
+    "5",
+    "136.74",
+    "683.70"
+   ],
+   [
+    "Shelf assembly",
+    "10",
+    "113.42",
+    "1134.20"
+   ],
+   [
+    "Black toner cartridge",
+    "12",
+    "204.29",
+    "2451.48"
+   ],
+   [
+    "Copy paper A4",
+    "1",
+    "373.49",
+    "373.49"
+   ]
+  ],
+  "layout": 1,
+  "language": "en",
+  "scanned": false,
+  "held_back": false
+ },
+ "invoice_38.pdf": {
+  "type": "invoice",
+  "supplier": "Nordlicht Bürobedarf GmbH",
+  "invoice_number": "R2026/1266",
+  "date": "2026-01-19",
+  "currency": "EUR",
+  "net": "3379.70",
+  "vat": "642.14",
+  "total": "4021.84",
+  "items": [
+   [
+    "Wartung Drucker",
+    "10",
+    "337.97",
+    "3379.70"
+   ]
+  ],
+  "layout": 1,
+  "language": "de",
+  "scanned": false,
+  "held_back": false
+ },
+ "invoice_39.jpg": {
+  "type": "invoice",
+  "supplier": "Silverline Web Services LLC",
+  "invoice_number": "INV-2026-1273",
+  "date": "2026-06-28",
+  "currency": "GBP",
+  "net": "850.34",
+  "vat": "170.07",
+  "total": "1020.41",
+  "items": [
+   [
+    "Black toner cartridge",
+    "3",
+    "165.4",
+    "496.20"
+   ],
+   [
+    "Lever arch file",
+    "1",
+    "322.62",
+    "322.62"
+   ],
+   [
+    "Cable duct 2 m",
+    "2",
+    "15.76",
+    "31.52"
+   ]
+  ],
+  "layout": 1,
+  "language": "en",
+  "scanned": true,
+  "held_back": false
+ },
+ "invoice_40.pdf": {
+  "type": "invoice",
+  "supplier": "Spreetal IT-Service GmbH",
+  "invoice_number": "R2026/1280",
+  "date": "2026-07-28",
+  "currency": "EUR",
+  "net": "1095.00",
+  "vat": "76.65",
+  "total": "1171.65",
+  "items": [
+   [
+    "Druck Flyer DIN lang",
+    "25",
+    "43.8",
+    "1095.00"
+   ]
+  ],
+  "layout": 2,
+  "language": "de",
+  "scanned": false,
+  "held_back": false
+ },
+ "invoice_41.pdf": {
+  "type": "invoice",
+  "supplier": "Maple Street Catering Ltd",
+  "invoice_number": "A1287",
+  "date": "2026-02-20",
+  "currency": "USD",
+  "net": "16568.50",
+  "vat": "3313.70",
+  "total": "19882.20",
+  "items": [
+   [
+    "On-site consulting",
+    "3",
+    "120.22",
+    "360.66"
+   ],
+   [
+    "Black toner cartridge",
+    "1",
+    "369.84",
+    "369.84"
+   ],
+   [
+    "Printer maintenance",
+    "25",
+    "115.76",
+    "2894.00"
+   ],
+   [
+    "Shelf assembly",
+    "25",
+    "170.24",
+    "4256.00"
+   ],
+   [
+    "Flyer printing",
+    "25",
+    "347.52",
+    "8688.00"
+   ]
+  ],
+  "layout": 3,
+  "language": "en",
+  "scanned": false,
+  "held_back": true
+ },
+ "invoice_42_scan.pdf": {
+  "type": "invoice",
+  "supplier": "Spreetal IT-Service GmbH",
+  "invoice_number": "RE-2026-1294",
+  "date": "2026-04-24",
+  "currency": "EUR",
+  "net": "5871.85",
+  "vat": "1115.65",
+  "total": "6987.50",
+  "items": [
+   [
+    "Druck Flyer DIN lang",
+    "10",
+    "139.96",
+    "1399.60"
+   ],
+   [
+    "Wartung Drucker",
+    "25",
+    "178.89",
+    "4472.25"
+   ]
+  ],
+  "layout": 0,
+  "language": "de",
+  "scanned": true,
+  "held_back": true
+ },
+ "invoice_43.pdf": {
+  "type": "invoice",
+  "supplier": "Oakfield Tools Inc.",
+  "invoice_number": "A1301",
+  "date": "2026-07-24",
+  "currency": "USD",
+  "net": "5844.97",
+  "vat": "1168.99",
+  "total": "7013.96",
+  "items": [
+   [
+    "Shelf assembly",
+    "12",
+    "95.85",
+    "1150.20"
+   ],
+   [
+    "Cable duct 2 m",
+    "2",
+    "376.98",
+    "753.96"
+   ],
+   [
+    "Desk lamp",
+    "1",
+    "24.12",
+    "24.12"
+   ],
+   [
+    "Lever arch file",
+    "3",
+    "197.67",
+    "593.01"
+   ],
+   [
+    "On-site consulting",
+    "25",
+    "118.8",
+    "2970.00"
+   ],
+   [
+    "Flyer printing",
+    "2",
+    "176.84",
+    "353.68"
+   ]
+  ],
+  "layout": 2,
+  "language": "en",
+  "scanned": false,
+  "held_back": true
+ },
+ "invoice_44.pdf": {
+  "type": "invoice",
+  "supplier": "Grünwald Gartenbau e.K.",
+  "invoice_number": "RE-2026-1308",
+  "date": "2026-04-01",
+  "currency": "EUR",
+  "net": "6712.65",
+  "vat": "1275.40",
+  "total": "7988.05",
+  "items": [
+   [
+    "Wartung Drucker",
+    "12",
+    "409.65",
+    "4915.80"
+   ],
+   [
+    "Druck Flyer DIN lang",
+    "5",
+    "359.37",
+    "1796.85"
+   ]
+  ],
+  "layout": 1,
+  "language": "de",
+  "scanned": false,
+  "held_back": true
+ },
+ "invoice_45.jpg": {
+  "type": "invoice",
+  "supplier": "Oakfield Tools Inc.",
+  "invoice_number": "A1315",
+  "date": "2026-04-28",
+  "currency": "GBP",
+  "net": "1679.99",
+  "vat": "336.00",
+  "total": "2015.99",
+  "items": [
+   [
+    "Desk lamp",
+    "2",
+    "214.16",
+    "428.32"
+   ],
+   [
+    "Black toner cartridge",
+    "2",
+    "334.57",
+    "669.14"
+   ],
+   [
+    "On-site consulting",
+    "1",
+    "310.06",
+    "310.06"
+   ],
+   [
+    "Flyer printing",
+    "1",
+    "39.62",
+    "39.62"
+   ],
+   [
+    "Cable duct 2 m",
+    "1",
+    "232.85",
+    "232.85"
+   ]
+  ],
+  "layout": 0,
+  "language": "en",
+  "scanned": true,
+  "held_back": true
+ },
+ "invoice_46.pdf": {
+  "type": "invoice",
+  "supplier": "Müller & Söhne Elektro KG",
+  "invoice_number": "RE-2026-1322",
+  "date": "2026-09-19",
+  "currency": "EUR",
+  "net": "3424.20",
+  "vat": "650.60",
+  "total": "4074.80",
+  "items": [
+   [
+    "Druck Flyer DIN lang",
+    "12",
+    "285.35",
+    "3424.20"
+   ]
+  ],
+  "layout": 0,
+  "language": "de",
+  "scanned": false,
+  "held_back": true
+ },
+ "invoice_47.pdf": {
+  "type": "invoice",
+  "supplier": "Harbour Light Printing Ltd",
+  "invoice_number": "INV-1329",
+  "date": "2026-05-08",
+  "currency": "USD",
+  "net": "13157.52",
+  "vat": "2631.50",
+  "total": "15789.02",
+  "items": [
+   [
+    "Cable duct 2 m",
+    "25",
+    "278.04",
+    "6951.00"
+   ],
+   [
+    "On-site consulting",
+    "12",
+    "278.83",
+    "3345.96"
+   ],
+   [
+    "Desk lamp",
+    "5",
+    "239.52",
+    "1197.60"
+   ],
+   [
+    "Lever arch file",
+    "12",
+    "138.58",
+    "1662.96"
+   ]
+  ],
+  "layout": 1,
+  "language": "en",
+  "scanned": false,
+  "held_back": true
+ },
+ "invoice_48_scan.pdf": {
+  "type": "invoice",
+  "supplier": "Spreetal IT-Service GmbH",
+  "invoice_number": "R2026/1336",
+  "date": "2026-11-11",
+  "currency": "EUR",
+  "net": "6239.75",
+  "vat": "1026.10",
+  "total": "7265.85",
+  "items": [
+   [
+    "Kabelkanal 2 m",
+    "25",
+    "53.15",
+    "1328.75"
+   ],
+   [
+    "Schreibtischlampe",
+    "12",
+    "409.25",
+    "4911.00"
+   ]
+  ],
+  "layout": 3,
+  "language": "de",
+  "scanned": true,
+  "held_back": true
+ },
+ "invoice_49.pdf": {
+  "type": "invoice",
+  "supplier": "Bluebird Office Supplies Ltd",
+  "invoice_number": "INV-1343",
+  "date": "2026-10-12",
+  "currency": "USD",
+  "net": "10486.36",
+  "vat": "2097.27",
+  "total": "12583.63",
+  "items": [
+   [
+    "Lever arch file",
+    "5",
+    "342.95",
+    "1714.75"
+   ],
+   [
+    "Shelf assembly",
+    "5",
+    "180.46",
+    "902.30"
+   ],
+   [
+    "On-site consulting",
+    "25",
+    "233.61",
+    "5840.25"
+   ],
+   [
+    "Printer maintenance",
+    "5",
+    "91.9",
+    "459.50"
+   ],
+   [
+    "Cable duct 2 m",
+    "1",
+    "95.86",
+    "95.86"
+   ],
+   [
+    "Copy paper A4",
+    "10",
+    "147.37",
+    "1473.70"
+   ]
+  ],
+  "layout": 3,
+  "language": "en",
+  "scanned": false,
+  "held_back": true
+ },
+ "invoice_50.pdf": {
+  "type": "invoice",
+  "supplier": "Grünwald Gartenbau e.K.",
+  "invoice_number": "2026-1350",
+  "date": "2026-11-12",
+  "currency": "EUR",
+  "net": "13973.66",
+  "vat": "2655.00",
+  "total": "16628.66",
+  "items": [
+   [
+    "Montage Regal",
+    "5",
+    "228.21",
+    "1141.05"
+   ],
+   [
+    "Beratung vor Ort",
+    "10",
+    "345.82",
+    "3458.20"
+   ],
+   [
+    "Druck Flyer DIN lang",
+    "25",
+    "349.04",
+    "8726.00"
+   ],
+   [
+    "Wartung Drucker",
+    "1",
+    "182.45",
+    "182.45"
+   ],
+   [
+    "Kopierpapier A4",
+    "3",
+    "25.89",
+    "77.67"
+   ],
+   [
+    "Kabelkanal 2 m",
+    "1",
+    "388.29",
+    "388.29"
+   ]
+  ],
+  "layout": 3,
+  "language": "de",
+  "scanned": false,
+  "held_back": true
+ },
+ "invoice_51.jpg": {
+  "type": "invoice",
+  "supplier": "Bluebird Office Supplies Ltd",
+  "invoice_number": "INV-2026-1357",
+  "date": "2026-10-02",
+  "currency": "USD",
+  "net": "9457.75",
+  "vat": "1891.55",
+  "total": "11349.30",
+  "items": [
+   [
+    "Flyer printing",
+    "25",
+    "378.31",
+    "9457.75"
+   ]
+  ],
+  "layout": 0,
+  "language": "en",
+  "scanned": true,
+  "held_back": true
+ },
+ "invoice_52.pdf": {
+  "type": "invoice",
+  "supplier": "Grünwald Gartenbau e.K.",
+  "invoice_number": "RE-2026-1364",
+  "date": "2026-02-21",
+  "currency": "EUR",
+  "net": "3847.05",
+  "vat": "730.94",
+  "total": "4577.99",
+  "items": [
+   [
+    "Kopierpapier A4",
+    "1",
+    "395.99",
+    "395.99"
+   ],
+   [
+    "Montage Regal",
+    "10",
+    "79.93",
+    "799.30"
+   ],
+   [
+    "Beratung vor Ort",
+    "12",
+    "220.98",
+    "2651.76"
+   ]
+  ],
+  "layout": 0,
+  "language": "de",
+  "scanned": false,
+  "held_back": true
+ },
+ "invoice_53.pdf": {
+  "type": "invoice",
+  "supplier": "Oakfield Tools Inc.",
+  "invoice_number": "INV-1371",
+  "date": "2026-09-03",
+  "currency": "GBP",
+  "net": "7852.05",
+  "vat": "1570.41",
+  "total": "9422.46",
+  "items": [
+   [
+    "Black toner cartridge",
+    "5",
+    "28.55",
+    "142.75"
+   ],
+   [
+    "Cable duct 2 m",
+    "5",
+    "164.82",
+    "824.10"
+   ],
+   [
+    "Shelf assembly",
+    "10",
+    "122.27",
+    "1222.70"
+   ],
+   [
+    "Desk lamp",
+    "5",
+    "125.1",
+    "625.50"
+   ],
+   [
+    "Lever arch file",
+    "25",
+    "76.02",
+    "1900.50"
+   ],
+   [
+    "Printer maintenance",
+    "10",
+    "313.65",
+    "3136.50"
+   ]
+  ],
+  "layout": 1,
+  "language": "en",
+  "scanned": false,
+  "held_back": true
+ },
+ "invoice_54_scan.pdf": {
+  "type": "invoice",
+  "supplier": "Grünwald Gartenbau e.K.",
+  "invoice_number": "RE-2026-1378",
+  "date": "2026-10-03",
+  "currency": "EUR",
+  "net": "5400.85",
+  "vat": "1026.16",
+  "total": "6427.01",
+  "items": [
+   [
+    "Druck Flyer DIN lang",
+    "10",
+    "306.51",
+    "3065.10"
+   ],
+   [
+    "Kopierpapier A4",
+    "25",
+    "93.43",
+    "2335.75"
+   ]
+  ],
+  "layout": 3,
+  "language": "de",
+  "scanned": true,
+  "held_back": true
+ },
+ "invoice_55.pdf": {
+  "type": "invoice",
+  "supplier": "Oakfield Tools Inc.",
+  "invoice_number": "A1385",
+  "date": "2026-11-09",
+  "currency": "EUR",
+  "net": "9959.01",
+  "vat": "1991.80",
+  "total": "11950.81",
+  "items": [
+   [
+    "Desk lamp",
+    "1",
+    "365",
+    "365.00"
+   ],
+   [
+    "On-site consulting",
+    "2",
+    "301.18",
+    "602.36"
+   ],
+   [
+    "Flyer printing",
+    "5",
+    "74.28",
+    "371.40"
+   ],
+   [
+    "Shelf assembly",
+    "25",
+    "70.74",
+    "1768.50"
+   ],
+   [
+    "Lever arch file",
+    "25",
+    "274.07",
+    "6851.75"
+   ]
+  ],
+  "layout": 0,
+  "language": "en",
+  "scanned": false,
+  "held_back": true
+ },
+ "invoice_56.pdf": {
+  "type": "invoice",
+  "supplier": "Nordlicht Bürobedarf GmbH",
+  "invoice_number": "RE-2026-1392",
+  "date": "2026-05-10",
+  "currency": "EUR",
+  "net": "221.35",
+  "vat": "21.57",
+  "total": "242.92",
+  "items": [
+   [
+    "Montage Regal",
+    "3",
+    "56.91",
+    "170.73"
+   ],
+   [
+    "Ordner breit",
+    "2",
+    "25.31",
+    "50.62"
+   ]
+  ],
+  "layout": 3,
+  "language": "de",
+  "scanned": false,
+  "held_back": true
+ },
+ "invoice_57.jpg": {
+  "type": "invoice",
+  "supplier": "Silverline Web Services LLC",
+  "invoice_number": "A1399",
+  "date": "2026-10-13",
+  "currency": "EUR",
+  "net": "938.27",
+  "vat": "187.65",
+  "total": "1125.92",
+  "items": [
+   [
+    "Black toner cartridge",
+    "2",
+    "317.02",
+    "634.04"
+   ],
+   [
+    "Copy paper A4",
+    "1",
+    "192.41",
+    "192.41"
+   ],
+   [
+    "Flyer printing",
+    "1",
+    "111.82",
+    "111.82"
+   ]
+  ],
+  "layout": 0,
+  "language": "en",
+  "scanned": true,
+  "held_back": true
+ },
+ "invoice_58.pdf": {
+  "type": "invoice",
+  "supplier": "Havelblick Druckerei GmbH",
+  "invoice_number": "2026-1406",
+  "date": "2026-02-10",
+  "currency": "EUR",
+  "net": "2503.80",
+  "vat": "475.72",
+  "total": "2979.52",
+  "items": [
+   [
+    "Montage Regal",
+    "5",
+    "36.38",
+    "181.90"
+   ],
+   [
+    "Kabelkanal 2 m",
+    "10",
+    "232.19",
+    "2321.90"
+   ]
+  ],
+  "layout": 3,
+  "language": "de",
+  "scanned": false,
+  "held_back": true
+ },
+ "invoice_59.pdf": {
+  "type": "invoice",
+  "supplier": "Maple Street Catering Ltd",
+  "invoice_number": "INV-2026-1413",
+  "date": "2026-07-25",
+  "currency": "EUR",
+  "net": "1872.50",
+  "vat": "374.50",
+  "total": "2247.00",
+  "items": [
+   [
+    "Copy paper A4",
+    "5",
+    "254.36",
+    "1271.80"
+   ],
+   [
+    "Shelf assembly",
+    "10",
+    "60.07",
+    "600.70"
+   ]
+  ],
+  "layout": 1,
+  "language": "en",
+  "scanned": false,
+  "held_back": true
+ },
+ "invoice_60_scan.pdf": {
+  "type": "invoice",
+  "supplier": "Bäckerei Sonnenkorn OHG",
+  "invoice_number": "RE-2026-1420",
+  "date": "2026-11-19",
+  "currency": "EUR",
+  "net": "2560.70",
+  "vat": "179.25",
+  "total": "2739.95",
+  "items": [
+   [
+    "Montage Regal",
+    "10",
+    "222.41",
+    "2224.10"
+   ],
+   [
+    "Kabelkanal 2 m",
+    "3",
+    "112.2",
+    "336.60"
+   ]
+  ],
+  "layout": 3,
+  "language": "de",
+  "scanned": true,
+  "held_back": true
+ },
+ "bank_statement.pdf": {
+  "type": "bank_statement",
+  "opening": "1204.55",
+  "closing": "2687.07",
+  "rows": [
+   [
+    "02.11.2026",
+    "Miete November",
+    "-850.00",
+    "354.55"
+   ],
+   [
+    "05.11.2026",
+    "Gehalt",
+    "2450.00",
+    "2804.55"
+   ],
+   [
+    "09.11.2026",
+    "Supermarkt",
+    "-63.47",
+    "2741.08"
+   ],
+   [
+    "16.11.2026",
+    "Stromabschlag",
+    "-74.00",
+    "2667.08"
+   ],
+   [
+    "23.11.2026",
+    "Erstattung",
+    "19.99",
+    "2687.07"
+   ]
+  ]
+ },
+ "office_rental_agreement.pdf": {
+  "type": "contract"
+ }
+}
