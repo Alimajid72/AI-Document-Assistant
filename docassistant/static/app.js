@@ -614,7 +614,12 @@ function listen() {
   };
   engine.onerror = ({ error }) => {
     if (error === "no-speech" || error === "aborted") return;
+    const id = mic.on;
     stopListening();
+    // Some browsers have no service that writes the words. Then the AI writes them from a recording.
+    if (id && state.ai && ["network", "service-not-allowed", "language-not-supported"].includes(error)) {
+      return attempt(async () => { await record(id); say("This browser cannot write while you speak. It is recording instead: speak, then press Stop."); })();
+    }
     say(error === "not-allowed" || error === "service-not-allowed" ? NOT_ALLOWED
       : error === "audio-capture" ? "No microphone was found."
       : error === "language-not-supported" ? "This browser cannot write this language. Choose “Any language (automatic)”."
@@ -628,7 +633,7 @@ function listen() {
   };
   engine.start();
 }
-const NOT_ALLOWED = "The browser does not allow the microphone. Allow it next to the address, then try again.";
+const NOT_ALLOWED = `The microphone is blocked here. Allow it with the icon next to the address, or open ${location.host} in Chrome or Edge. Browsers inside other apps often block it.`;
 async function record(id) {
   if (!state.ai) throw new Error("“Any language” needs the AI. Switch it on in Settings, or choose your language in the list.");
   let stream;

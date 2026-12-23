@@ -8,7 +8,11 @@ Upload almost any document: PDF, Word, Excel, PowerPoint, CSV, text, a scan or a
 
 ![A conversation about all documents: each answer names the document and the page, and can be saved, copied or deleted](docs/find.png)
 
-![A rental agreement with a question, the answer with quotes, and an explanation by the AI, marked as such](docs/ask.png)
+![A rental agreement with a question: the answer with its quote, and references from Wikipedia in a separate box](docs/ask.png)
+
+## Why I built it
+
+The facts people need are spread over contracts, invoices, scans and tables. Searching them by hand is slow. An AI chatbot is faster, but it can state a wrong number with confidence, and private papers should not stay on somebody else's website. So this program shows the page and the quote behind an answer, compares each answer with the documents a second time, and deletes everything when the page is closed.
 
 ## How to use it
 
@@ -40,7 +44,7 @@ Old `.doc`, `.xls` and `.ppt` files, and files with a password, must be saved in
 - **Explanations and advice (with AI):** ask why, ask for an opinion or a solution, disagree, or press “Explain more” under an answer. What the AI adds itself stands in a separate box, “Explained by the AI, not from your documents”.
 - **Scans in other scripts (with AI):** Tesseract reads German and English here. Pages in other languages, such as Urdu, Hindi, French or Russian, are written down by the AI and marked, so that you compare important values.
 - **References (optional):** press “References” under an answer to get background from Wikipedia, with links and checked quotes. If the answer is not in the documents, the program can look there by itself. It is off until the owner enters a contact in `.env`, because Wikipedia asks for one. This is general information and may not fit your case.
-- **Voice in more than 40 languages:** English comes first, then Urdu, Hindi, Arabic, Chinese, Spanish and others. The browser (Chrome, Edge or Safari) writes your words while you speak. With “Any language (automatic)”, the AI recognises the language and writes the words after you press Stop. No question is asked before you press Send. Tested with recorded English speech. Other languages depend on the browser or on Gemini.
+- **Voice in more than 40 languages:** English comes first, then Urdu, Hindi, Arabic, Chinese, Spanish and others. The browser (Chrome, Edge or Safari) writes your words while you speak. With “Any language (automatic)”, the AI recognises the language and writes the words after you press Stop. If the browser has no speech service, the program records instead. Browsers inside other apps often block the microphone, so use Chrome or Edge. No question is asked before you press Send. Tested with recorded English speech. Other languages depend on the browser or on Gemini.
 - **Tables:** totals, averages and ranges of Excel and CSV columns are calculated by the program, not by the AI.
 - **Works on phone, tablet and laptop**, in light and dark.
 - **Save the results:** a finished report as Word or PDF, also in Urdu and Hindi, or the data as Excel, CSV or JSON with your own column layout. The conversation can be saved as Word, PDF or text.
@@ -136,6 +140,7 @@ file -> text from the PDF, or OCR -> rules and AI -> every value proven on the p
 | **FastAPI** | Reading a file takes time. The server answers at once and shows the progress while the work goes on in the background. |
 | **Rules first, then Gemini** | Fixed rules read common invoices without cost. The AI adds summaries, details of any document and answers. |
 | **Tesseract and OpenCV** | OpenCV straightens photos and scans, then Tesseract reads the text on the computer itself. |
+| **Two Gemini models** | The first writes the answer, the second compares it with the documents. If one is busy, the other takes over, so nobody waits long. |
 | **Checked quotes and Python Decimal** | A quote is shown only if it really stands in the file. Python adds the amounts exactly, because a language model can miscalculate. |
 | **Memory instead of a database** | Documents are private. Each opened page has its own workspace, and nothing needs to stay after it is closed. |
 | **python-docx and fpdf2** | They write the Word and PDF reports on the computer itself, so no document goes to a conversion service. |
