@@ -1,4 +1,4 @@
-"""Open any PDF or picture and return its pages with text. The original file is never changed."""
+"""Open a PDF, a picture, or an Office or text file and return its pages with text. The original file is never changed."""
 from __future__ import annotations
 
 import hashlib
@@ -14,7 +14,7 @@ import pypdfium2 as pdfium
 from PIL import Image, ImageOps, ImageSequence
 from pillow_heif import register_heif_opener
 
-from . import ocr, settings
+from . import ocr, office, settings
 
 register_heif_opener()
 Image.MAX_IMAGE_PIXELS = 200_000_000
@@ -42,7 +42,7 @@ class Page:
 class Document:
     name: str
     data: bytes
-    kind: str  # "pdf" or "picture"
+    kind: str  # "pdf", "picture", "text" (Word, slides, text) or "table" (Excel, CSV)
     pages: list[Page]
     fingerprint: str
 
@@ -157,6 +157,28 @@ def _read_pdf(name: str, data: bytes, progress: Callable[[int, int], None] | Non
     return pages
 
 
+def _text_words(text: str) -> list[ocr.Word]:
+    """Give the words of a text file a place on the page, so that the same rules can read its tables."""
+    return [ocr.Word(m.group(), 100.0, m.start() * 6, line * 14, len(m.group()) * 6, 10)
+            for line, content in enumerate(text.split("\n")) for m in re.finditer(r"\S+", content)]
+
+
+def _read_office(name: str, data: bytes, fingerprint: str) -> Document | None:
+    try:
+        found = office.read(name, data)
+    except office.Problem as error:
+        raise ReadingError(str(error)) from None
+    if not found:
+        return None
+    kind, parts = found
+    if len(parts) > settings.MAX_PAGES:
+        raise ReadingError(f"{name} is too long. The limit is {settings.MAX_PAGES} pages, or about {settings.MAX_PAGES * office.ROWS_PER_PAGE:,} rows.")
+    if not any(text.strip() for text, _ in parts):
+        raise ReadingError(f"{name} contains no text. If it holds pictures, upload them as PDF or JPG.")
+    pages = [Page(n, text, "text", 100.0, _text_words(text), tables) for n, (text, tables) in enumerate(parts, start=1)]
+    return Document(name, data, kind, pages, fingerprint)
+
+
 def read(name: str, data: bytes, progress: Callable[[int, int], None] | None = None) -> Document:
     """Read a file by its content. The name and extension do not matter."""
     if not data:
@@ -166,6 +188,8 @@ def read(name: str, data: bytes, progress: Callable[[int, int], None] | None = N
     fingerprint = hashlib.sha256(data).hexdigest()
     if b"%PDF-" in data[:1024]:
         return Document(name, data, "pdf", _read_pdf(name, data, progress), fingerprint)
+    if data.startswith((b"PK\x03\x04", office.OLD_OFFICE)):
+        return _read_office(name, data, fingerprint)
     try:
         with Image.open(io.BytesIO(data)) as image:
             known = image.format in PICTURE_FORMATS
@@ -177,7 +201,10 @@ def read(name: str, data: bytes, progress: Callable[[int, int], None] | None = N
     except Image.DecompressionBombError:
         raise ReadingError(f"{name}: this picture is too large.") from None
     except Exception:
-        raise ReadingError(f"{name} is not a PDF or picture that can be read, or it is damaged.") from None
+        document = _read_office(name, data, fingerprint)
+        if document:
+            return document
+        raise ReadingError(f"{name} is a kind of file that cannot be read, or it is damaged.") from None
     pages = []
     for number, frame in enumerate(frames, start=1):
         pages.append(_ocr_page(number, frame))

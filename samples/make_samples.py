@@ -7,9 +7,11 @@ from __future__ import annotations
 import io
 import json
 import random
-from datetime import date, timedelta
+import zipfile
+from datetime import date, datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
+from xml.sax.saxutils import escape
 
 import numpy as np
 import pypdfium2 as pdfium
@@ -250,6 +252,65 @@ CONTRACT = [
 ]
 
 
+def make_table(rng: random.Random) -> tuple[bytes, dict]:
+    """A sales list in Excel, with its correct totals."""
+    from openpyxl import Workbook
+
+    book = Workbook()
+    sheet = book.active
+    sheet.title = "Sales"
+    sheet.append(["Sales 2026, invented example"])
+    sheet.append(["Date", "Product", "City", "Units", "Amount EUR"])
+    prices = {"Desk lamp": Decimal("24.90"), "Office chair": Decimal("189.00"), "Bookshelf": Decimal("74.50"), "Notebook set": Decimal("12.40")}
+    units, amount = 0, Decimal(0)
+    for i in range(24):
+        product, n = rng.choice(list(prices)), rng.randint(1, 12)
+        sheet.append([datetime(2026, i // 2 + 1, rng.randint(1, 28)), product, rng.choice(["Berlin", "Bristol", "Hamburg"]), n, prices[product] * n])
+        units, amount = units + n, amount + prices[product] * n
+    for row in sheet.iter_rows(min_row=3):
+        row[0].number_format, row[4].number_format = "yyyy-mm-dd", "#,##0.00"
+    sheet.column_dimensions["A"].width = sheet.column_dimensions["B"].width = 16
+    out = io.BytesIO()
+    book.save(out)
+    return out.getvalue(), {"units": units, "amount": str(amount)}
+
+
+def make_word(pages: list[list[str | list[list[str]]]], header: str = "") -> bytes:
+    """A small Word file. A list of rows becomes a table."""
+    space = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
+    kind = "application/vnd.openxmlformats-officedocument.wordprocessingml"
+
+    def paragraph(text):
+        return f"<w:p><w:r><w:t xml:space=\"preserve\">{escape(text)}</w:t></w:r></w:p>"
+
+    body = []
+    for number, blocks in enumerate(pages):
+        if number:
+            body.append('<w:p><w:r><w:br w:type="page"/></w:r></w:p>')
+        for block in blocks:
+            body.append(paragraph(block) if isinstance(block, str) else "<w:tbl><w:tblPr/>" + "".join(
+                "<w:tr>" + "".join(f"<w:tc>{paragraph(c)}</w:tc>" for c in row) + "</w:tr>" for row in block) + "</w:tbl>")
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("[Content_Types].xml", '<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+                   '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>'
+                   f'<Override PartName="/word/document.xml" ContentType="{kind}.document.main+xml"/></Types>')
+        z.writestr("_rels/.rels", '<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+                   '<Relationship Id="r1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>')
+        z.writestr("word/document.xml", f'<?xml version="1.0" encoding="UTF-8"?><w:document {space}><w:body>{"".join(body)}</w:body></w:document>')
+        if header:
+            z.writestr("word/header1.xml", f'<?xml version="1.0" encoding="UTF-8"?><w:hdr {space}>{paragraph(header)}</w:hdr>')
+    return out.getvalue()
+
+
+SERVICE = [
+    ["Service Agreement", "Between Example Trading Ltd (client) and Bright Path Services Ltd (provider).", "The service starts on 1 May 2027 and can be ended with three months' notice.",
+     [["Service", "Monthly price"], ["Website hosting", "EUR 45.00"], ["Technical support", "EUR 320.00"], ["Monthly report", "EUR 85.00"]],
+     "The monthly fee is EUR 450.00."],
+    ["Contact", "Support is open on working days from 09:00 to 17:00.", "Email: support@example.com", "Telephone: 0117 496 0001"],
+]
+
+
 def build(folder: Path = HERE / "documents", count: int = 60, seed: int = 2026) -> dict:
     """Two of three invoices are digital, one of three is a scan. The last 20 are the held-back set."""
     folder.mkdir(parents=True, exist_ok=True)
@@ -275,6 +336,8 @@ def build(folder: Path = HERE / "documents", count: int = 60, seed: int = 2026) 
     answers["bank_statement.pdf"] = truth
     (folder / "office_rental_agreement.pdf").write_bytes(text_pdf(CONTRACT))
     answers["office_rental_agreement.pdf"] = {"type": "contract"}
+    (folder / "service_agreement.docx").write_bytes(make_word(SERVICE))
+    (folder / "sales_2026.xlsx").write_bytes(make_table(random.Random(7))[0])
     (HERE / "answers.json").write_text(json.dumps(answers, indent=1, ensure_ascii=False), encoding="utf8")
     return answers
 

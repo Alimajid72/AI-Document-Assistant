@@ -5,13 +5,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#16201e" media="(prefers-color-scheme: dark)">
-<link rel="manifest" href="/static/app.webmanifest">
-<link rel="apple-touch-icon" href="/static/icon-180.png">
 <title>AI Document Assistant</title>
 <link rel="icon" href="/static/icon.svg">
+<link rel="manifest" href="/static/app.webmanifest">
+<link rel="apple-touch-icon" href="/static/icon-180.png">
 <link rel="stylesheet" href="/static/style.css">
 </head>
-<body data-view="docs">
+<body>
 <form id="login" hidden>
   <img src="/static/icon.svg" alt="" width="56" height="56">
   <h1>AI Document Assistant</h1>
@@ -21,101 +21,149 @@
   <p class="error" id="loginError" role="alert"></p>
   <button class="main big">Sign in</button>
 </form>
+
 <header>
-  <img src="/static/icon.svg" alt="" width="30" height="30">
-  <h1>AI Document Assistant</h1>
-  <span class="grow"></span>
+  <a class="logo" href="#/"><img src="/static/icon.svg" alt="" width="30" height="30"><b>AI Document Assistant</b></a>
+  <nav aria-label="Main">
+    <a href="#/" data-nav="documents"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h5"/></svg>Documents</a>
+    <a href="#/ask" data-nav="ask"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H11l-5 4v-4H4z"/></svg>Ask</a>
+    <button id="helpButton"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .8-1 1.7M12 16.8v.2"/></svg>Help</button>
+  </nav>
   <button id="aiButton" class="pill" aria-haspopup="dialog"><i class="dot"></i><span id="aiText"></span></button>
-  <button id="exportButton" class="main" aria-haspopup="dialog">Export</button>
 </header>
 
-<main id="app">
-  <aside aria-label="Documents">
-    <button id="add" class="drop"><b>Add documents</b><span>or drop them anywhere</span></button>
-    <button id="photo" class="camera">Take a photo</button>
-    <input id="camera" type="file" accept="image/*" capture="environment" hidden aria-label="Take a photo of a document">
-    <input id="files" type="file" multiple hidden aria-label="Choose documents">
-    <div class="filters" role="group" aria-label="Filter">
-      <button data-filter="all" class="on">All <b id="nAll">0</b></button>
-      <button data-filter="review">Review <b id="nReview">0</b></button>
-      <button data-filter="accepted">Accepted <b id="nAccepted">0</b></button>
-    </div>
-    <ul id="list"></ul>
-  </aside>
+<main id="view" tabindex="-1">
+  <section id="documentsView">
+    <div class="wrap">
+      <h1 id="hello">Upload a document</h1>
+      <p class="lead" id="helloText">The program reads it and shows you the data inside. Then you can ask questions or download everything as Excel.</p>
 
-  <section id="viewer" aria-label="Page">
-    <div id="welcome">
-      <h2>Give me a document.<br>Then ask me anything about it.</h2>
-      <p>PDFs, scans, photos and other pictures, in German and English.</p>
-      <div class="start"><button id="add2" class="main big">Choose documents</button><button id="photo2" class="camera big">Take a photo</button></div>
-      <ul>
-        <li><b>Reads</b>every page, also crooked scans and phone photos</li>
-        <li><b>Checks</b>sums, VAT, dates and duplicates</li>
-        <li><b>Answers</b>with file, page and quote</li>
-      </ul>
-    </div>
-    <div id="paper" hidden>
-      <div class="bar">
-        <strong id="docName"></strong><span class="grow"></span>
-        <button id="prev" aria-label="Previous page">‹</button><span id="pageText"></span><button id="next" aria-label="Next page">›</button>
-        <button id="zoom" aria-pressed="false">Zoom</button>
+      <div id="upload">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M4 15v5h16v-5"/></svg>
+        <div class="buttons">
+          <button id="add" class="main big">Upload a file</button>
+          <button id="photo" class="big camera">Take a photo</button>
+        </div>
+        <p><span class="mouse">You can also drag files here.<br></span>PDF, Word, Excel, PowerPoint, CSV, text, web pages, scans and photos. Up to 100 MB each.</p>
+        <input id="files" type="file" multiple hidden accept=".pdf,.docx,.docm,.xlsx,.xlsm,.pptx,.pptm,.csv,.tsv,.txt,.md,.log,.json,.xml,.html,.htm,image/*,.heic,.heif,.tif,.tiff" aria-label="Choose documents">
+        <input id="camera" type="file" accept="image/*" capture="environment" hidden aria-label="Take a photo of a document">
       </div>
-      <div id="sheet"><p id="wait" hidden>This document is being read ...</p><img id="page" alt=""></div>
+
+      <div id="first">
+        <ol class="steps">
+          <li><b>Upload</b>Choose any document, table or photo.</li>
+          <li><b>See the data</b>Names, dates, amounts and tables appear next to the page.</li>
+          <li><b>Ask or download</b>Type or speak a question, or save it all as Excel.</li>
+        </ol>
+        <p>No document at hand? <button id="samples" class="link">Try it with sample documents</button></p>
+      </div>
+
+      <div id="mine" hidden>
+        <div class="head"><h2>My documents</h2><button id="exportButton">Download all as Excel</button></div>
+        <div class="tools">
+          <input id="search" type="search" placeholder="Find a document by name, company or amount" aria-label="Find a document">
+          <div class="filters" role="group" aria-label="Filter">
+            <button data-filter="all" aria-pressed="true">All <b id="nAll"></b></button>
+            <button data-filter="ready" aria-pressed="false">Ready <b id="nReady"></b></button>
+            <button data-filter="check" aria-pressed="false">Please check <b id="nCheck"></b></button>
+          </div>
+        </div>
+        <ul id="list"></ul>
+      </div>
     </div>
   </section>
 
-  <section id="side" aria-label="Data and questions">
-    <div class="tabs" role="tablist">
-      <button role="tab" id="tabData" aria-controls="data" aria-selected="true">Data</button>
-      <button role="tab" id="tabAsk" aria-controls="ask" aria-selected="false">Ask</button>
+  <section id="documentView" hidden>
+    <div class="top">
+      <a class="back" href="#/">‹ All documents</a>
+      <h1 id="docName"></h1>
+      <div class="buttons" id="docButtons">
+        <button id="askThis" class="main">Ask about it</button>
+        <button id="excelThis">Download Excel</button>
+        <details class="menu"><summary>More</summary><div>
+          <button id="originalThis">Download the original file</button>
+          <button id="againThis">Read it again</button>
+          <button id="removeThis" class="remove">Remove from the program</button>
+        </div></details>
+      </div>
+      <div class="switchView" role="group" aria-label="Show">
+        <button data-side="data" aria-pressed="true">Data</button><button data-side="page" aria-pressed="false">Page</button>
+      </div>
     </div>
-    <div id="data" role="tabpanel" aria-labelledby="tabData"></div>
-    <div id="ask" role="tabpanel" aria-labelledby="tabAsk" hidden>
-      <div id="talk" aria-live="polite"></div>
-      <form id="askForm">
-        <label class="scope"><input type="checkbox" id="onlyThis"> Only the open document</label>
-        <div class="line">
-          <textarea id="question" rows="1" maxlength="4000" placeholder="Ask in any language" aria-label="Your question"></textarea>
-          <button class="main" aria-label="Send">Ask</button>
-        </div>
-        <button type="button" id="forget" class="link">Clear conversation</button>
-      </form>
+    <div id="both" data-side="data">
+      <div id="data"></div>
+      <div id="paper">
+        <div class="bar"><button id="prev" aria-label="Previous page">‹</button><span id="pageText"></span><button id="next" aria-label="Next page">›</button><button id="zoom" aria-pressed="false">Zoom in</button></div>
+        <div id="sheet"><img id="page" alt=""><div id="words" hidden></div></div>
+      </div>
     </div>
+  </section>
+
+  <section id="askView" hidden>
+    <div class="askTop"><h1>Ask your documents</h1>
+      <label>Search in <select id="scope"></select></label>
+      <button type="button" id="forget" class="link">Delete this conversation</button>
+      <p id="aiOff" class="note info">The AI is off, so you see the passages that fit your question. For real answers and summaries, <button class="link" id="aiOffButton">connect the AI</button>.</p>
+    </div>
+    <div id="talk" aria-live="polite"></div>
+    <form id="askForm">
+      <p id="listening" role="status" hidden><i class="dot"></i><span>Listening. Speak now, your words appear below. Press Send when you are done.</span></p>
+      <textarea id="question" dir="auto" rows="1" maxlength="4000" placeholder="Type or speak your question" aria-label="Your question"></textarea>
+      <div class="line">
+        <button type="button" id="mic" aria-pressed="false" title="Your browser turns speech into text. Chrome and Edge send the sound to Google or Microsoft for this."><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span id="micText">Speak</span></button>
+        <select id="voice" aria-label="Language you speak"><option value="en-US">English</option><option value="ur-PK">اردو / हिन्दी (Urdu)</option></select>
+        <span class="grow"></span>
+        <button class="main" id="send">Send</button>
+      </div>
+    </form>
   </section>
 </main>
-<nav id="views" aria-label="Views">
-  <button data-view="docs"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16M4 12h16M4 19h10"/></svg>Documents</button>
-  <button data-view="page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6zM14 3v5h5"/></svg>Page</button>
-  <button data-view="data"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM4 10h16M10 10v9"/></svg>Data</button>
-  <button data-view="ask"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H11l-5 4v-4H4z"/></svg>Ask</button>
-</nav>
 
 <dialog id="aiDialog">
-  <h2>AI settings</h2>
-  <label class="switch"><input type="checkbox" id="aiSwitch"><span><b>Use AI</b><small id="aiHint"></small></span></label>
+  <h2>Connect the AI</h2>
+  <p>With AI you get a summary of every document, all its details, and written answers to your questions.</p>
+  <ol id="aiSteps">
+    <li>Open <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Google AI Studio</a> and sign in with a Google account.</li>
+    <li>Create an API key and copy it.</li>
+    <li>Paste it here and press Save.</li>
+  </ol>
   <form id="keyForm">
     <label for="key">Gemini API key</label>
     <div class="line"><input id="key" type="password" autocomplete="off" spellcheck="false"><button class="main">Save</button></div>
-    <small>Create a key at <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Google AI Studio</a>. It is stored only with this program.</small>
     <p class="error" id="keyError" role="alert"></p>
   </form>
+  <label class="switch"><input type="checkbox" id="aiSwitch"><span><b>Use AI</b><small id="aiHint"></small></span></label>
   <div class="line"><form method="dialog"><button>Close</button></form><button id="logout" hidden>Sign out</button></div>
 </dialog>
 
 <dialog id="exportDialog">
-  <h2>Export</h2>
+  <h2>Download all documents</h2>
   <p id="exportNote"></p>
-  <label>Layout <select id="layout"></select></label>
-  <details>
-    <summary>Create a layout for a client</summary>
-    <div id="columns"></div>
-    <div class="line"><input id="layoutName" placeholder="Name of the layout" aria-label="Name of the layout"><button id="saveLayout">Save layout</button></div>
-  </details>
   <div class="line downloads"><button class="main" data-kind="xlsx">Excel</button><button data-kind="csv">CSV</button><button data-kind="json">JSON</button></div>
+  <details>
+    <summary>Choose the columns yourself</summary>
+    <label>Saved layout <select id="layout"></select></label>
+    <div id="columns"></div>
+    <div class="line"><input id="layoutName" placeholder="Name, for example the client" aria-label="Name of the layout"><button id="saveLayout">Save layout</button></div>
+  </details>
   <form method="dialog"><button>Close</button></form>
 </dialog>
 
-<div id="dropHere" hidden>Drop your documents</div>
+<dialog id="helpDialog">
+  <h2>How it works</h2>
+  <dl>
+    <dt>Upload a document</dt><dd>On the page Documents, press “Upload a file”. You can choose several files.</dd>
+    <dt>Open it again later</dt><dd>Every document stays in the list “My documents”. Click it to see its data.</dd>
+    <dt>Correct a value</dt><dd>Open the document and press “Correct a value”. The numbers are checked again when you save.</dd>
+    <dt>“Ready” and “Please check”</dt><dd>Ready means that no check found a problem. Please check means that a number does not fit or could not be read. Compare it with the page.</dd>
+    <dt>Ask a question</dt><dd>Press “Ask”. Type, or press the microphone and speak English or Urdu. Your words appear while you speak. Press “Send” when the question is complete. Under each answer you see the file and page. Click it to open that page.</dd>
+    <dt>Get the data out</dt><dd>“Download Excel” in a document saves that one. “Download all as Excel” saves the whole list.</dd>
+    <dt>Where are my files?</dt><dd id="helpFiles"></dd>
+  </dl>
+  <form method="dialog"><button class="main">Got it</button></form>
+</dialog>
+
+<div id="dropHere" hidden>Drop your documents here</div>
 <div id="message" role="status"></div>
 <script src="/static/app.js"></script>
 </body>

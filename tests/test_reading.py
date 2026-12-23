@@ -111,7 +111,7 @@ def locked_pdf():
 
 
 @pytest.mark.parametrize("data, message", [
-    (b"", "empty"), (b"%PDF-1.7 broken", "damaged"), (b"hello, I am a text", "not a PDF or picture"), (b"\x89PNG\r\n\x1a\nbroken", "damaged"),
+    (b"", "empty"), (b"%PDF-1.7 broken", "damaged"), (b"\x00\x01\x02" * 50, "cannot be read"), (b"\x89PNG\r\n\x1a\nbroken", "damaged"),
     (locked_pdf(), "password"),
 ])
 def test_bad_files_give_a_clear_message(data, message):

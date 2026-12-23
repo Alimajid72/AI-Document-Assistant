@@ -236,3 +236,16 @@ def test_online_stops_guessing(tmp_path):
 def test_on_this_computer_no_password_is_needed(app):
     assert app.get("/api/state").json()["online"] is False
     assert app.post("/api/login", json={"password": "x"}).status_code == 404
+
+
+def test_new_file_kinds_samples_and_single_download(app):
+    assert app.post("/api/samples").status_code == 200
+    found = wait(app)
+    table, word, pdf = (found[f"Sample {n}"] for n in ("sales_2026.xlsx", "service_agreement.docx", "invoice_04.pdf"))
+    assert (table["kind"], word["kind"], pdf["kind"]) == ("table", "text", "pdf")
+    assert app.get(f"/api/documents/{table['id']}/pages/1").status_code == 404  # no page picture
+    assert app.get(f"/api/documents/{table['id']}").json()["text"][1]["tables"][0][0][0] == "Date"
+    one = load_workbook(io.BytesIO(app.get(f"/api/export/xlsx?document={pdf['id']}").content))
+    assert one["Invoices"].max_row == 2
+    file = app.get(f"/api/documents/{pdf['id']}/file")
+    assert file.content[:4] == b"%PDF" and file.headers["content-disposition"].startswith("attachment")

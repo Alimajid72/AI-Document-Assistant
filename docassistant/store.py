@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 
-from . import ai, checks, extraction, ocr, reading
+from . import ai, checks, extraction, facts, ocr, reading
 from .models import Record
 
 
@@ -51,6 +51,8 @@ class Store:
             if record:
                 entry.record = Record.model_validate_json(record)
                 entry.document = reading.Document(name, b"", kind, [reading.Page(**p) for p in json.loads(pages)], entry.record.fingerprint)
+                if entry.record.method == "rules" and not entry.record.details:  # read by an older version
+                    entry.record.details = facts.collect(entry.document, entry.record)
             self.entries[id_] = entry
         self._check()
         for entry in self.entries.values():  # the program was closed while reading

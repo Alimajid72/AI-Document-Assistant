@@ -105,6 +105,9 @@ def extract(document: Document) -> Record:
         record.document_type = "picture"
         record.summary = "No text found."
         return record
+    if document.kind == "table":  # a data table can have a column "Invoice" without being one
+        record.document_type = "table"
+        return record
     if record.document_type == "other" and re.search(r"\brechnung|\binvoice\b|gutschrift", text, re.I) and MONEY.search(text):
         record.reading_problems.append("This may be an invoice, but it could not be read completely")
     if record.document_type == "bank_statement":

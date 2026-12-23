@@ -36,6 +36,9 @@ from .store import Entry, Store
 
 HOST, PORT = "127.0.0.1", 8620
 PAGES = Path(__file__).resolve().parent / "static"
+SAMPLES = settings.ROOT / "samples" / "documents"
+SAMPLE_FILES = ("invoice_04.pdf", "invoice_33.jpg", "office_rental_agreement.pdf", "bank_statement.pdf",
+                "sales_2026.xlsx", "service_agreement.docx")
 LOCAL = {"127.0.0.1", "localhost"}
 COOKIE, STAY = "__Host-session", 30 * 24 * 3600
 MAX_WRONG, WRONG_TIME = 20, 15 * 60
@@ -130,10 +133,10 @@ def create_app(folder: Path | None = None, host: str = "", password: str = "") -
     def short(e: Entry) -> dict:
         r = e.record
         return {
-            "id": e.id, "name": e.name, "state": e.state, "error": e.error, "progress": e.progress if e.state == "reading" else [0, 0],
+            "id": e.id, "name": e.name, "added": e.added, "state": e.state, "error": e.error, "progress": e.progress if e.state == "reading" else [0, 0],
             "status": r.status if r else None, "type": r.document_type if r else None, "supplier": r.supplier if r else None,
             "total": f"{r.total:,.2f}" if r and r.total is not None else None, "currency": r.currency if r else None,
-            "pages": r.pages if r else 0, "method": r.method if r else None,
+            "pages": r.pages if r else 0, "kind": e.document.kind if e.document else None, "method": r.method if r else None,
         }
 
     def full(e: Entry) -> dict:
@@ -148,7 +151,7 @@ def create_app(folder: Path | None = None, host: str = "", password: str = "") -
             "transactions": [[show(t.date), t.description, show(t.amount), show(t.balance)] for t in r.transactions],
             "balances": [show(r.opening_balance), show(r.closing_balance)] if r.document_type == "bank_statement" else None,
             "details": [d.model_dump() for d in r.details],
-            "text": [{"page": p.number, "text": p.text, "source": p.source, "confidence": round(p.confidence)} for p in e.document.pages],
+            "text": [{"page": p.number, "text": p.text, "source": p.source, "confidence": round(p.confidence), "tables": p.tables if e.document.kind in ("text", "table") else []} for p in e.document.pages],
         }
 
     # --- sign in (online only)
@@ -221,9 +224,25 @@ def create_app(folder: Path | None = None, host: str = "", password: str = "") -
         e = entry(id_, ready=True)
         if not 1 <= number <= len(e.document.pages):
             raise HTTPException(404, "This page does not exist.")
+        if e.document.kind not in ("pdf", "picture"):
+            raise HTTPException(404, "This file has no page picture.")
         out = io.BytesIO()
         store().picture(e, number, min(max(size, 100), 3000)).save(out, "JPEG", quality=88)
         return Response(out.getvalue(), media_type="image/jpeg")
+
+    @app.get("/api/documents/{id_}/file")
+    def original(id_: str):
+        e = entry(id_)
+        # Always a download: a file from somewhere else must never open as a page of this program.
+        return Response(store().data(id_), media_type="application/octet-stream",
+                        headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(e.name)}"})
+
+    @app.post("/api/samples")
+    def samples():
+        found = [SAMPLES / n for n in SAMPLE_FILES if (SAMPLES / n).exists()]
+        if not found:
+            raise HTTPException(404, "The sample documents are missing.")
+        return [short(store().add(f"Sample {f.name}", f.read_bytes())) for f in found]
 
     @app.patch("/api/documents/{id_}")
     def correct(id_: str, body: Fields):
@@ -298,6 +317,10 @@ def create_app(folder: Path | None = None, host: str = "", password: str = "") -
             raise HTTPException(502, str(error)) from None
         ids = {e.name: e.id for e in store().ready()}
         data = reply.model_dump()
+        waiting = sum(e.state in ("waiting", "reading") for e in list(store().entries.values()) if not body.documents or e.id in body.documents)
+        if waiting:
+            note = f"{waiting} {'document is' if waiting == 1 else 'documents are'} still being read and could not be searched yet."
+            data["warning"] = f"{data['warning']} {note}" if data["warning"] else note
         for source in data["sources"]:
             source["id"] = ids.get(source["document"])
         store().add_talk(body.question, data)
@@ -319,15 +342,16 @@ def create_app(folder: Path | None = None, host: str = "", password: str = "") -
         return {"ok": True}
 
     @app.get("/api/export/{kind}")
-    def download(kind: str, layout: str = ""):
-        ready = store().ready()
+    def download(kind: str, layout: str = "", document: str = ""):
+        ready = store().ready([document] if document else None)
         if not ready:
             raise HTTPException(409, "There is nothing to export yet.")
         chosen = store().option("layouts", {}).get(layout, {})
         with store().lock:
             records = [e.record.model_copy(deep=True, update={"file": e.name}) for e in ready]
-            failed = {e.name: e.error for e in store().entries.values() if e.state == "failed"}
+            failed = {e.name: e.error for e in store().entries.values() if e.state == "failed" and not document}
         columns, names = chosen.get("columns"), chosen.get("names")
+        file_name = f"{Path(ready[0].name).stem if document else f'Documents {date.today()}'}.{kind}"
         if kind == "xlsx":
             data, mime = export.to_excel(records, [e.document for e in ready], columns, names, failed), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
         elif kind == "csv":
@@ -336,7 +360,7 @@ def create_app(folder: Path | None = None, host: str = "", password: str = "") -
             data, mime = export.to_json(records), "application/json"
         else:
             raise HTTPException(404, "Unknown format.")
-        return Response(data, media_type=mime, headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(f'Documents {date.today()}.{kind}')}"})
+        return Response(data, media_type=mime, headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(file_name)}"})
 
     @app.get("/")
     def start_page():

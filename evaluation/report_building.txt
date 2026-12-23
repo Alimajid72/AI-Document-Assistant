@@ -1,6 +1,6 @@
 Set: building   Reading: rules, without AI
 Digital: 27 invoices, 216 of 216 fields correct (100.0%), 0.1 s per document
-Scanned: 13 invoices, 103 of 104 fields correct (99.0%), 6.3 s per document
+Scanned: 13 invoices, 103 of 104 fields correct (99.0%), 13.6 s per document
 Accepted: 39, of these with a mistake: 0
 Sent to review: 1, of these with a mistake: 1
 
