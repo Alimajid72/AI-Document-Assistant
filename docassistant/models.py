@@ -47,6 +47,7 @@ class AiCheck(BaseModel):
 
 class AiExtraction(BaseModel):
     document_type: DocumentType
+    language: str = Field(default="", description="Main language of the document, in English, such as German")
     summary: str = Field(description="Two or three plain English sentences about the document")
     details: list[AiDetail] = Field(description="Every other fact: names, addresses, dates, amounts, terms, contacts")
     key_points: list[AiPoint] = []

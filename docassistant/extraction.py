@@ -4,10 +4,10 @@ from __future__ import annotations
 import re
 from decimal import Decimal
 
-from . import checks, facts, rules
+from . import checks, facts, rules, transcribe
 from .ai import AiError, Provider
 from .models import MONEY_TYPES, AiExtraction, Check, KeyPoint, LineItem, Record, Transaction, VatLine
-from .numbers import CURRENCIES, find_date_order, find_decimal_mark, parse_amount, parse_date
+from .numbers import CURRENCIES, CURRENCY_WORDS, find_date_order, find_decimal_mark, parse_amount, parse_date
 from .reading import Document
 
 MAX_CHARACTERS = 200_000
@@ -106,7 +106,7 @@ def from_ai(answer: AiExtraction, document: Document) -> Record:
         code = CURRENCIES.get(answer.currency.strip(), answer.currency.strip().upper())
         record.currency = code
         signs = [sign for sign, c in CURRENCIES.items() if c == code] or [code]
-        if not any(sign in text for sign in signs):
+        if not any(sign in text for sign in signs) and not any(word in text.lower() for word in CURRENCY_WORDS.get(code, ())):
             record.problem_fields["currency"] = not_found
 
     if document.kind == "table" and record.document_type not in MONEY_TYPES:
@@ -153,15 +153,24 @@ def extract(document: Document, provider: Provider | None = None) -> Record:
     simple = rules.extract(document)
     record = simple
     if provider:
+        try:  # first the pages that could not be read
+            if (weak := transcribe.weak(document)) and transcribe.improve(document, weak, provider):
+                simple = record = rules.extract(document)
+        except AiError:
+            pass  # the message follows below
         text, cut = prompt_text(document)
-        unread = [p.number for p in document.pages if p.source != "text"][:MAX_PICTURES]
+        unread = [p.number for p in document.pages if p.source in ("ocr", "none")][:MAX_PICTURES]
         pictures = [document.picture(n) for n in unread]
         note = f"The pictures show page {', '.join(map(str, unread))}.\n" if unread else ""
         try:
             answer = provider.ask(INSTRUCTIONS, f"{note}<document name={document.name!r}>\n{text}\n</document>", AiExtraction, pictures)
+            scans = [p for p in document.pages if p.source == "ocr"]
+            if scans and answer.language.strip() and not re.search("german|english|deutsch", answer.language, re.I):
+                transcribe.improve(document, scans, provider)  # Tesseract knows only German and English here
+                simple = rules.extract(document)
             record = from_ai(answer, document)
             _compare(record, simple)
-            if cut or len(unread) == MAX_PICTURES < sum(p.source != "text" for p in document.pages):
+            if cut or len(unread) == MAX_PICTURES < sum(p.source in ("ocr", "none") for p in document.pages):
                 record.checklist = [c for c in record.checklist if c.quote]  # what was not read must not be called missing
             if cut:
                 record.reading_problems.append("The document is very long. The AI read only the first part")

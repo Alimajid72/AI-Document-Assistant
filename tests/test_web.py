@@ -229,7 +229,8 @@ def test_ai_and_conversation(app, invoice, fake_ai, monkeypatch):
     from docassistant.ai import AiError
     ai.answer = AiError("The AI limit is used up")
     failed = app.post("/api/chat", json={"question": "Again?"})
-    assert failed.status_code == 502 and "limit" in failed.json()["detail"] and len(app.get("/api/chat").json()) == 2
+    assert failed.json()["failed"] and "limit" in failed.json()["warning"] and len(app.get("/api/chat").json()) == 3  # there is always an answer
+    app.delete(f'/api/chat/{app.get("/api/chat").json()[-1]["id"]}')
     assert [len(app.get(f"/api/chat?document={d}").json()) for d in (id_, "other", "")] == [1, 0, 2]
     app.delete(f"/api/chat?document={id_}")
     assert [t["question"] for t in app.get("/api/chat").json()] == ["And now?"]
@@ -350,11 +351,11 @@ def test_open_to_visitors_with_limits(tmp_path, monkeypatch, fake_ai):
         add(c, "a.txt", b"Total: EUR 5.00")  # the third request, its answer cannot be used
         wait(c)
         reply = c.post("/api/chat", json={"question": "Total?"})
-        assert reply.status_code == 502 and "one visit" in reply.json()["detail"]
+        assert reply.json()["failed"] and "one visit" in reply.json()["warning"]
         c.headers.update(b)
         add(c, "b.txt", b"Total: EUR 6.00")
         wait(c)
-        assert "for today" in c.post("/api/chat", json={"question": "Total?"}).json()["detail"]
+        assert "for today" in c.post("/api/chat", json={"question": "Total?"}).json()["warning"]
         add(c, "c.txt", b"x y z")
         assert "room" in c.post("/api/documents", files={"files": ("d.txt", b"x")}).json()["detail"]
 
@@ -404,3 +405,33 @@ def test_the_conversation_goes_on(app, monkeypatch, fake_ai):
 
 def test_speech_needs_the_ai(app):
     assert app.post("/api/speech", content=b"x").status_code == 409
+
+
+def test_removing_a_document_removes_its_answers(app, monkeypatch, fake_ai):
+    a, b = add(app, "a.txt", b"The rent is 500.00 EUR"), add(app, "b.txt", b"The fee is 70.00 EUR")
+    wait(app)
+    monkeypatch.setattr(store.ai, "connect", lambda: fake_ai({"found": True, "answer": "500.00 EUR", "quotes": [{"document": "a.txt", "page": 1, "text": "rent is 500.00 EUR"}]}))
+    app.post("/api/chat", json={"question": "What does the rent cost each month?"})
+    monkeypatch.setattr(store.ai, "connect", lambda: fake_ai({"found": True, "answer": "70.00 EUR", "quotes": [{"document": "b.txt", "page": 1, "text": "fee is 70.00 EUR"}]}))
+    app.post("/api/chat", json={"question": "What does the fee cost each month?"})
+    app.delete(f"/api/documents/{a}")
+    assert [t["reply"]["text"] for t in app.get("/api/chat").json()] == ["70.00 EUR"]
+
+
+def test_explain_more_and_references(app, monkeypatch, fake_ai):
+    from docassistant import chat
+    id_ = add(app, "a.txt", b"The rent is 500.00 EUR")
+    wait(app)
+    helper = fake_ai({"found": True, "answer": "500.00 EUR", "quotes": [{"document": "a.txt", "page": 1, "text": "rent is 500.00 EUR"}], "phrases": ["rent law"]})
+    monkeypatch.setattr(store.ai, "connect", lambda: helper)
+    app.post("/api/chat", json={"question": "What is the rent for the flat?"})
+    first = app.get("/api/chat").json()[0]["id"]
+    assert app.post(f"/api/chat/{first}/web").status_code == 409  # no contact for Wikipedia
+    monkeypatch.setenv("WIKIPEDIA_CONTACT", "https://example.org")
+    monkeypatch.setattr(chat.lookup, "search", lambda p: [chat.lookup.Article("Rent", "https://en.wikipedia.org/wiki/Rent", "The rent is 500.00 EUR somewhere")])
+    helper.answer["quotes"].append({"document": "Rent", "page": 1, "text": "500.00 EUR somewhere"})
+    assert app.post(f"/api/chat/{first}/web").json()["web"]["sources"][0]["url"].endswith("/Rent")
+    app.post("/api/chat", json={"question": "x", "explain": first, "documents": [id_], "everything": True})
+    assert app.get("/api/chat").json()[1]["question"] == "Explain more: What is the rent for the flat?"
+    assert "pressed a button" in helper.calls[-1][1] and "User: What is the rent" in helper.calls[-1][1]
+    assert app.post("/api/chat", json={"question": "x", "explain": "gone"}).status_code == 404 and app.post("/api/chat/gone/web").status_code == 404

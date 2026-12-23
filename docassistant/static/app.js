@@ -19,13 +19,13 @@ function icon(name) {
   svg.append(use);
   return svg;
 }
-const FILES = { docx: "word", docm: "word", pptx: "slides", pptm: "slides", xlsx: "excel", xlsm: "excel", csv: "excel", tsv: "excel" };
+const FILES = { docx: "word", docm: "word", odt: "word", rtf: "word", odp: "slides", ods: "excel", pptx: "slides", pptm: "slides", xlsx: "excel", xlsm: "excel", csv: "excel", tsv: "excel" };
 
 let messageTimer;
 function say(text) {
   $("message").textContent = text;
   clearTimeout(messageTimer);
-  messageTimer = setTimeout(() => ($("message").textContent = ""), 6000);
+  messageTimer = setTimeout(() => ($("message").textContent = ""), Math.max(6000, text.length * 90)); // long enough to read it
 }
 
 // Every opened page has its own workspace on the server. Its name is only in the memory of this page, so a refresh starts empty.
@@ -84,10 +84,10 @@ const route = attempt(async () => {
     await loadDocument();
     await drawTalk();
   } else state.open = state.shown = null;
-  if (name === "ask") { $("askView").append($("chat")); drawScope(id); 
+  if (name === "ask") { $("askView").append($("chat")); drawScope(id || state.scope);
     state.fromTalk = true;
     await drawTalk();
-    if (state.talkTop !== undefined) $("talk").scrollTop = state.talkTop; // back from a page: the same place again
+    if (state.talkTop !== undefined && !state.ask) $("talk").scrollTop = state.talkTop; // back from a page: the same place again
     delete state.talkTop;
     if (!small()) $("question").focus();
     if (state.ask) { $("question").value = state.ask; delete state.ask; $("askForm").requestSubmit(); }
@@ -219,7 +219,7 @@ async function loadDocument() {
     state.data = data;
   }
   if (d.state !== "done") state.data = null;
-  $("docName").textContent = d.name;
+  $("docName").textContent = $("docName").title = d.name;
   $("excelThis").disabled = !state.data;
   $("againThis").disabled = busy(d);
   $("againThis").textContent = state.ai ? "Read it again with AI" : "Read it again";
@@ -320,7 +320,7 @@ function drawData() {
   const copy = el("button", {}, icon("copy"), "Copy the text");
   copy.onclick = attempt(async () => { try { await navigator.clipboard.writeText(text); } catch { throw new Error("The browser did not allow copying. Select the text by hand."); } say("Copied."); });
   out.push(el("details", { open: d.kind !== "table" && !d.fields.length && !d.transactions.length && !d.details.length }, el("summary", { textContent: "Complete text of the document" }), text.trim() ? copy : "",
-    ...d.text.flatMap((p) => [el("small", { textContent: `Page ${p.page}${p.source === "ocr" ? `, read from the picture (${p.confidence} % sure)` : ""}` }), el("pre", { textContent: p.text || "No text found" })])));
+    ...d.text.flatMap((p) => [el("small", { textContent: `Page ${p.page}${p.source === "ocr" ? `, read from the picture (${p.confidence} % sure)` : p.source === "ai" ? ", written down by the AI from the picture" : ""}` }), el("pre", { dir: "auto", textContent: p.text || "No text found" })])));
   $("data").replaceChildren(...out);
 }
 
@@ -362,7 +362,7 @@ $("excelThis").onclick = attempt(() => openSave(state.open));
 $("originalThis").onclick = attempt(() => save(`/documents/${state.open}/file`, $("docName").textContent));
 $("againThis").onclick = attempt(async () => { await api(`/documents/${state.open}/read`, { method: "POST" }); state.data = null; document.querySelector(".menu").open = false; await refresh(); await loadDocument(); });
 $("removeThis").onclick = attempt(async () => {
-  if (!confirm(`Remove ${$("docName").textContent} and its data from the program? Your own file is not deleted.`)) return;
+  if (!confirm(`Remove ${$("docName").textContent} from the program, with its data and the answers about it? Your own file is not deleted.`)) return;
   await api("/documents/" + state.open, { method: "DELETE" });
   say("Removed.");
   await refresh();
@@ -379,7 +379,9 @@ function drawScope(chosen = $("scope").value) {
   const ready = state.documents.filter((d) => d.state === "done");
   $("scope").replaceChildren(el("option", { value: "", textContent: "all documents" }), ...ready.map((d) => el("option", { value: d.id, textContent: d.name })));
   $("scope").value = ready.some((d) => d.id === chosen) ? chosen : "";
+  state.scope = $("scope").value;
 }
+$("scope").onchange = () => (state.scope = $("scope").value); // stays when a page is opened in between
 function drawTurn(question, reply, id) {
   const one = Boolean(state.open);
   $("talk").append(el("div", { className: "me", dir: "auto", textContent: question }));
@@ -402,8 +404,13 @@ function drawTurn(question, reply, id) {
     }
     if (reply.without.length) box.append(el("p", { className: "without", textContent: reply.without.length <= 2 ? `Nothing quoted from: ${reply.without.join(", ")}` : `Nothing quoted from ${reply.without.length} other documents` }));
     if (reply.warning) box.append(el("div", { className: "note info answerNote" }, icon("help"), el("span", { textContent: reply.warning })));
+    if (reply.failed) {
+      const again = el("button", { type: "button", className: "again", textContent: "Ask the AI again" });
+      again.onclick = attempt(async () => { if (state.asking) return say(WAIT); await api("/chat/" + id, { method: "DELETE" }); await send(question.replace(/^Explain more: /, "")); });
+      box.append(again);
+    }
     if (reply.web) {
-      box.append(el("div", { className: "advice web" }, el("b", {}, icon("globe"), "From Wikipedia, not from the document"), el("div", { dir: "auto", textContent: reply.web.text }),
+      box.append(el("div", { className: "advice web" }, el("b", {}, icon("globe"), "References from Wikipedia, not from your documents"), el("div", { dir: "auto", textContent: reply.web.text }),
         ...reply.web.sources.filter((s) => s.url.startsWith("https://en.wikipedia.org/")).map((s) => el("p", {},
           el("a", { href: s.url, target: "_blank", rel: "noopener noreferrer", textContent: s.title }), ` “${s.text}”`)),
         reply.web.sources.length ? el("p", { className: "hint", textContent: "General information. It may not fit your case. Text from Wikipedia, licence CC BY-SA 4.0." }) : ""));
@@ -417,9 +424,25 @@ function drawTurn(question, reply, id) {
 function answerTools(turn) {
   const button = (name, text, work) => { const b = el("button", { type: "button" }, icon(name), text); b.onclick = attempt(work); return b; };
   return el("div", { className: "answerTools" },
+    state.ai && !turn.reply.failed ? button("spark", "Explain more", () => send(`Explain more: ${turn.question.replace(/^Explain more: /, "")}`, turn.id)) : "",
+    state.ai && state.webReady && !turn.reply.failed && !turn.reply.web?.sources.length ? references(turn) : "",
     button("save", "Save", () => saveTalk(turn)),
     button("copy", "Copy", async () => { try { await navigator.clipboard.writeText(asText([turn])); } catch { throw new Error("The browser did not allow copying. Select the text by hand."); } say("Copied."); }),
     button("trash", "Delete", async () => { await api("/chat/" + turn.id, { method: "DELETE" }); await drawTalk(); say("This question and its answer were deleted."); }));
+}
+function references(turn) {
+  const b = el("button", { type: "button", title: "Look for background on Wikipedia. Only general words are sent there." }, icon("globe"), "References");
+  b.onclick = attempt(async () => {
+    b.disabled = true;
+    b.lastChild.textContent = "Searching ...";
+    try {
+      const top = $("talk").scrollTop, reply = await api(`/chat/${turn.id}/web`, { method: "POST" });
+      await drawTalk();
+      $("talk").scrollTop = top;
+      if (!reply.web.sources.length) say(reply.web.text);
+    } finally { b.disabled = false; b.lastChild.textContent = "References"; }
+  });
+  return b;
 }
 function drawNext(questions) {
   const box = el("div", { className: "next" });
@@ -441,9 +464,11 @@ async function drawTalk() {
   $("talk").replaceChildren();
   $("forget").hidden = $("saveTalk").hidden = !talk.length;
   talk.forEach((t) => drawTurn(t.question, t.reply, t.id));
-  drawNext(talk.at(-1)?.reply.next || []);
+  const waiting = state.asking && state.asking.about === about; // the answer is still on its way
+  if (waiting) drawTurn(state.asking.question, null);
+  else drawNext(talk.at(-1)?.reply.next || []);
   $("talk").scrollTop = $("talk").scrollHeight;
-  if (!talk.length) {
+  if (!talk.length && !waiting) {
     const type = state.documents.find((d) => d.id === state.open)?.type;
     const examples = !state.ai ? ["Total amount", "Start date", "Phone number"]
       : type === "table" ? ["What stands out in this table?", "What is the total?", "How could I improve these numbers?"]
@@ -463,27 +488,32 @@ $("askForm").onsubmit = attempt(async (event) => {
   await finishRecording();
   stopListening();
   const question = $("question").value.trim();
-  if (!question || state.asking) return;
-  if (!state.documents.some((d) => d.state === "done")) { say("Upload a document first."); return go("#/"); }
-  state.asking = true;
-  $("talk").querySelector(".empty, .next")?.remove();
+  if (!question) return $("question").focus();
+  if (state.asking) return say(WAIT); // the text stays in the field
+  if (!state.documents.some((d) => d.state === "done")) { say(state.documents.some(busy) ? "Your document is still being read. Please wait a moment." : "Upload a document first."); return state.documents.length ? undefined : go("#/"); }
   setQuestion("");
+  await send(question);
+});
+const WAIT = "The last question is still being answered. Please wait a moment.";
+async function send(question, explain = "") {
+  if (state.asking) return say(WAIT);
+  state.asking = { question, about: state.open || "" };
+  $("talk").querySelectorAll(".empty, .next").forEach((x) => x.remove());
   drawTurn(question, null);
   try {
-    await api("/chat", { method: "POST", json: { question, documents: state.open ? [state.open] : $("scope").value ? [$("scope").value] : [] } });
+    await api("/chat", { method: "POST", json: { question, explain, everything: !state.open, documents: state.open ? [state.open] : $("scope").value ? [$("scope").value] : [] } });
   } catch (error) {
-    setQuestion(question);
+    if (!$("question").value.trim() && !explain) setQuestion(question); // never over something new that was typed meanwhile
     if (error.message) say(error.message);
   } finally {
     state.asking = false;
-    await drawTalk();
-    showLast();
+    if (!$("chat").closest("section").hidden) { await drawTalk(); showLast(); } else await refresh();
   }
-});
+}
 $("question").onkeydown = (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); $("askForm").requestSubmit(); } };
 const asText = (talk) => talk.map(({ question, reply }) => [`Question: ${question}`, `Answer: ${reply.text}`,
     ...reply.sources.map((s) => `Source: ${s.document}, page ${s.page}: "${s.text}"`), reply.warning ? `Note: ${reply.warning}` : "",
-    reply.web ? [`From Wikipedia: ${reply.web.text}`, ...reply.web.sources.map((s) => `Source: ${s.title}, ${s.url}`)].join("\r\n") : "",
+    reply.web ? [`References from Wikipedia: ${reply.web.text}`, ...reply.web.sources.map((s) => `Source: ${s.title}, ${s.url}`)].join("\r\n") : "",
     reply.advice ? `Explained by the AI, not from your documents: ${reply.advice}` : ""].filter(Boolean).join("\r\n")).join("\r\n\r\n");
 async function talkAsText() {
   const text = asText((await api("/chat?document=" + (state.open || ""))).filter((t) => !state.turn || t.id === state.turn));
@@ -517,7 +547,7 @@ $("findForm").onsubmit = attempt(async (event) => {
   stopListening();
   const text = $("find").value.trim();
   if (!text) return $("find").focus();
-  if (state.asking) return say("The last question is still being answered.");
+  if (state.asking) return say(WAIT);
   $("find").value = "";
   state.ask = text;
   go("#/ask");

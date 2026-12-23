@@ -56,6 +56,22 @@ class Limited:
         self.store.budget.take()
         return self.provider.ask(instructions, prompt, schema, pictures)
 
+    @property
+    def helper(self) -> Checker | None:
+        second = getattr(self.provider, "helper", None)
+        return second and Checker(second, self.store)
+
+
+class Checker:
+    """The second model. It works at most twice for each question, so only the limit of the day counts."""
+
+    def __init__(self, provider: ai.Provider, store: Store):
+        self.provider, self.store = provider, store
+
+    def ask(self, instructions, prompt, schema, pictures=()):
+        self.store.budget.take()
+        return self.provider.ask(instructions, prompt, schema, pictures)
+
 
 class Store:
     """The documents, answers and choices of one visitor."""
@@ -133,7 +149,9 @@ class Store:
 
     def remove(self, id_: str) -> None:
         with self.lock:
-            self.entries.pop(id_)
+            gone = self.entries.pop(id_)
+            self.talk[:] = [t for t in self.talk if id_ not in t["documents"] and gone.name not in {s["document"] for s in t["reply"]["sources"]}
+                            and gone.name not in t["reply"]["text"]]  # nothing of a removed document stays in the answers
             (self.files / id_).unlink(missing_ok=True)
             self._check()
 

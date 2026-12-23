@@ -74,7 +74,7 @@ def find_page(img: np.ndarray) -> np.ndarray:
     return cv2.warpPerspective(img, cv2.getPerspectiveTransform(box, target), (width, height))
 
 
-def _skew(gray: np.ndarray) -> float:
+def _skew(gray: np.ndarray, most: int = 8) -> float:
     """Angle in degrees at which the text lines are most level."""
     scale = 900 / max(gray.shape)
     small = cv2.resize(gray, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA) if scale < 1 else gray
@@ -86,7 +86,7 @@ def _skew(gray: np.ndarray) -> float:
         rows = cv2.warpAffine(ink, m, (w, h), flags=cv2.INTER_NEAREST).sum(axis=1, dtype=np.float64)
         return float(((rows[1:] - rows[:-1]) ** 2).sum())
 
-    best = max(np.arange(-8, 8.1, 1.0), key=score)
+    best = max(np.arange(-most, most + 0.1, 1.0), key=score)
     best = max(np.arange(best - 0.8, best + 0.81, 0.2), key=score)
     return float(best) if score(best) > score(0) * 1.05 else 0.0
 
@@ -104,7 +104,7 @@ def _turn(gray: np.ndarray) -> np.ndarray:
     return gray
 
 
-def clean(image: Image.Image) -> np.ndarray:
+def clean(image: Image.Image, most_tilt: int = 8) -> np.ndarray:
     img = find_page(np.array(image.convert("RGB")))
     gray = cv2.cvtColor(img, cv2.COLOR_RGB2GRAY)
     longest = max(gray.shape)
@@ -117,7 +117,7 @@ def clean(image: Image.Image) -> np.ndarray:
     background = cv2.medianBlur(cv2.dilate(gray, np.ones((15, 15), np.uint8)), 51)
     gray = cv2.divide(gray, background, scale=255)  # removes shadows
     gray = _turn(gray)
-    angle = _skew(gray)
+    angle = _skew(gray, most_tilt)
     if angle:
         h, w = gray.shape
         m = cv2.getRotationMatrix2D((w / 2, h / 2), angle, 1)
@@ -150,6 +150,10 @@ def read_picture(image: Image.Image) -> list[Word]:
     if quality(words) < 60 or len(words) < 5:
         other = _words(gray, 11)
         if quality(other) * min(len(other), 50) > quality(words) * min(len(words), 50):
+            words = other
+    if quality(words) < 60 or len(words) < 5:  # perhaps a photo that was taken at an angle
+        other = _words(clean(image, 25), 4)
+        if quality(other) > 80 and quality(other) * min(len(other), 50) > quality(words) * min(len(words), 50):
             words = other
     words = [w for w in words if w.confidence >= 20 and re.search(r"\w|[€$£%]", w.text)]
     # Patterns in a photo can look like a few letters. Real text has whole words.

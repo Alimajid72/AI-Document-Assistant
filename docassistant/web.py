@@ -58,6 +58,8 @@ class Fields(BaseModel):
 class Question(BaseModel):
     question: str = Field(min_length=1, max_length=4000)
     documents: list[str] = []
+    everything: bool = False  # the whole conversation is on the screen, not only that about these documents
+    explain: str = ""  # the answer that should be explained
 
 
 class Key(BaseModel):
@@ -386,12 +388,21 @@ def create_app(folder: Path | None = None, host: str = "", password: str = "") -
         if not documents:
             raise HTTPException(409, "Add a document first, and wait until it is read.")
         provider = store().provider()
-        history = [(t["question"], "\n".join(filter(None, [t["reply"]["text"], t["reply"]["advice"], *(f'(from {s["document"]}, page {s["page"]})' for s in t["reply"]["sources"][:10])]))) for t in about(body.documents)]
+        question, hint = body.question, ""
+        if body.explain:
+            earlier = next((t for t in store().talk if t["id"] == body.explain), None)
+            if not earlier:
+                raise HTTPException(404, "This answer does not exist any more.")
+            question = f"Explain more: {earlier['question'].removeprefix('Explain more: ')}"
+            hint = ("The user pressed a button under your answer to the last part of this question and wants to understand it better. Speak to the user as you. Explain step by step which passages lead to it, "
+                    "with their page, what each term means in plain words, why such a rule is usual, what it means for the user in practice with an example, and what the user can do now. "
+                    "Fill general with at least five sentences. Do not repeat the earlier answer. Write in the language of the question after the colon.")
+        history = [(t["question"], "\n".join(filter(None, [t["reply"]["text"], t["reply"]["advice"], *(f'(from {s["document"]}, page {s["page"]})' for s in t["reply"]["sources"][:10])]))) for t in about([] if body.everything else body.documents)]
         try:
-            reply = chat.ask(body.question, documents, provider, history, web=store().use_web) if provider else chat.search(body.question, documents)
-        except ai.AiError as error:
-            raise HTTPException(502, str(error)) from None
-        finder.add(reply, body.question, documents)
+            reply = chat.ask(question, documents, provider, history, web=store().use_web, hint=hint) if provider else chat.search(question, documents)
+        except ai.AiError as error:  # there is always an answer: the passages that the program finds itself
+            reply = chat.search(question, documents, problem=str(error))
+        finder.add(reply, question, documents)
         if reply.sources and len(documents) > 1:
             reply.without = [d.name for d in documents if d.name not in {s.document for s in reply.sources}]
         ids = {e.name: e.id for e in store().ready()}
@@ -402,8 +413,21 @@ def create_app(folder: Path | None = None, host: str = "", password: str = "") -
             data["warning"] = f"{data['warning']} {note}" if data["warning"] else note
         for source in data["sources"]:
             source["id"] = ids.get(source["document"])
-        store().talk.append({"id": uuid.uuid4().hex, "question": body.question, "documents": body.documents, "reply": data})
+        store().talk.append({"id": uuid.uuid4().hex, "question": question, "documents": body.documents, "reply": data})
         return data
+
+    @app.post("/api/chat/{id_}/web")
+    def references(id_: str):
+        turn, provider = next((t for t in store().talk if t["id"] == id_), None), store().provider()
+        if not turn:
+            raise HTTPException(404, "This answer does not exist any more.")
+        if not provider or not lookup.contact():
+            raise HTTPException(409, "This needs the AI. Switch it on in Settings.")
+        try:
+            turn["reply"]["web"] = chat.references(turn["question"], turn["reply"]["text"], provider).model_dump()
+        except ai.AiError as error:
+            raise HTTPException(502, str(error)) from None
+        return turn["reply"]
 
     @app.delete("/api/chat/{id_}")
     def forget_one(id_: str):

@@ -41,7 +41,7 @@ Versicherungssumme 10.000.000,00 EUR
 Versicherungsbeginn 15.03.2026
 Selbstbeteiligung 150,00 EUR je Schadenfall
 Kündigungsfrist drei Monate zum Ende des Versicherungsjahres"""]
-PAUSE = 4.5  # seconds between two questions: the free limit is 15 in one minute
+PAUSE = 7  # seconds between two questions: the free limit is 15 requests in one minute, and a question can need two
 PAPERS = {"certificate.pdf": CERTIFICATE, "conditions.pdf": CONDITIONS, "haftpflicht.pdf": LIABILITY}
 
 # question, what the reply must contain (all), what it must not contain, page that must be quoted, earlier question
@@ -66,6 +66,7 @@ CASES = [
     ("insurance cover start date kia he", [r"0?1\W+(?:09|Sep\w*)\W+2026"], [SCRIPT], ("certificate.pdf", 1), None),
     ("mujhe meri health insurance ki tafseel batao", ["Comfort", r"68[.,]50", r"31\W+(?:08|August)\W+2027"], [SCRIPT, "Calculated"], ("certificate.pdf", 1), None),
     ("is my laptop insured against theft?", [r"not|no "], [r"^yes"], None, None),
+    ("Wie hoch ist der Selbstbehalt?", [r"25[.,]00", r"150[.,]00"], [], ("conditions.pdf", 2), None),
     ("How much do I pay for one year of health insurance?", [r"822[.,]00"], [], ("certificate.pdf", 1), None),
 ]
 

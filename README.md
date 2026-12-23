@@ -8,7 +8,7 @@ Upload almost any document: PDF, Word, Excel, PowerPoint, CSV, text, a scan or a
 
 ![A conversation about all documents: each answer names the document and the page, and can be saved, copied or deleted](docs/find.png)
 
-![A rental agreement with a question, the answer with quotes, and advice marked as the view of the AI](docs/ask.png)
+![A rental agreement with a question, the answer with quotes, and an explanation by the AI, marked as such](docs/ask.png)
 
 ## How to use it
 
@@ -22,10 +22,10 @@ Upload almost any document: PDF, Word, Excel, PowerPoint, CSV, text, a scan or a
 
 | Kind | Formats |
 |---|---|
-| PDF | digital, scanned or mixed |
+| PDF | digital, scanned or mixed, filled in forms, text in pictures inside a page |
 | Pictures and photos | JPG, PNG, WEBP, HEIC, AVIF, TIFF, BMP, GIF and more, also turned or at an angle |
-| Office | Word (`.docx`, `.docm`), Excel (`.xlsx`, `.xlsm`), PowerPoint (`.pptx`, `.pptm`) |
-| Data and text | CSV, TSV, TXT, Markdown, HTML, JSON, XML, LOG |
+| Office | Word (`.docx`, `.docm`), Excel (`.xlsx`, `.xlsm`), PowerPoint (`.pptx`, `.pptm`), OpenOffice and LibreOffice (`.odt`, `.ods`, `.odp`) |
+| Data and text | CSV, TSV, TXT, RTF, e-mails (`.eml`), Markdown, HTML, JSON, XML, LOG |
 
 Old `.doc`, `.xls` and `.ppt` files, and files with a password, must be saved in the new format first. Pictures inside Office files are not read. Macros are never run.
 
@@ -36,9 +36,10 @@ Old `.doc`, `.xls` and `.ppt` files, and files with a password, must be saved in
 - **Finds where something stands:** ask all documents at once for a word, a name or a topic. The question and the documents can be in different languages. The answer names the document and page of each passage, and one click opens the page. For short requests, the program also looks for the exact words in every page itself.
 - **The conversation goes on:** ask again, ask about “page 1”, or click a suggested question. The AI knows the last six questions and answers. Each answer has its own Save, Copy and Delete.
 - **Checks instead of guessing:** sums, VAT, dates, duplicates, scan quality. A value that the AI gives but that is not on the page goes to review.
-- **Conversation (with AI):** ask in any language. Answers come with file, page and quote. The program checks that the quote is really there and does the arithmetic itself. Without AI, it shows the best matching passages.
-- **Advice (with AI):** ask for an explanation, an opinion or a solution, or disagree. The AI’s own view stands in a separate box, never mixed with what the document says.
-- **Background knowledge (optional):** if the answer is not in the document, the program can look on Wikipedia and shows the link and a checked quote. It is off until the owner enters a contact in `.env`, because Wikipedia asks for one. This is general information and may not fit your case.
+- **Conversation (with AI):** ask in any language. Answers come with file, page and quote. The program checks that the quote is really there, and adds amounts and counts dates itself. A second AI model compares the answer with the documents. If they do not agree, the AI answers again, or the answer gets a note. If the AI cannot answer, or is off, it shows the best matching passages.
+- **Explanations and advice (with AI):** ask why, ask for an opinion or a solution, disagree, or press “Explain more” under an answer. What the AI adds itself stands in a separate box, “Explained by the AI, not from your documents”.
+- **Scans in other scripts (with AI):** Tesseract reads German and English here. Pages in other languages, such as Urdu, Hindi, French or Russian, are written down by the AI and marked, so that you compare important values.
+- **References (optional):** press “References” under an answer to get background from Wikipedia, with links and checked quotes. If the answer is not in the documents, the program can look there by itself. It is off until the owner enters a contact in `.env`, because Wikipedia asks for one. This is general information and may not fit your case.
 - **Voice in more than 40 languages:** English comes first, then Urdu, Hindi, Arabic, Chinese, Spanish and others. The browser (Chrome, Edge or Safari) writes your words while you speak. With “Any language (automatic)”, the AI recognises the language and writes the words after you press Stop. No question is asked before you press Send. Tested with recorded English speech. Other languages depend on the browser or on Gemini.
 - **Tables:** totals, averages and ranges of Excel and CSV columns are calculated by the program, not by the AI.
 - **Works on phone, tablet and laptop**, in light and dark.
@@ -142,4 +143,4 @@ file -> text from the PDF, or OCR -> rules and AI -> every value proven on the p
 
 ## Limits
 
-Handwriting is not reliable. Without AI, only invoices and bank statements with common labels are turned into fields. "Accepted" means that all checks passed, not that a mistake is impossible.
+Handwriting is not reliable. A page with several columns is read column by column only if it holds running text. Without AI, only invoices and bank statements with common labels are turned into fields. "Accepted" means that all checks passed, not that a mistake is impossible.

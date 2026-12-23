@@ -140,6 +140,14 @@ def find_date_order(text: str) -> str | None:
     return None
 
 
+# How the currencies are written in words, for documents in other scripts.
+CURRENCY_WORDS = {
+    "EUR": ("euro", "یورو", "يورو", "यूरो", "евро", "ευρώ"), "USD": ("dollar", "ڈالر", "دولار", "डॉलर", "доллар"), "GBP": ("pound", "پاؤنڈ", "جنيه", "पाउंड", "фунт"),
+    "CHF": ("franken", "francs", "франк"), "PKR": ("rs", "rupee", "روپے", "روپیہ"), "INR": ("₹", "rs", "rupee", "रुपये", "रुपए"),
+    "AED": ("dirham", "درہم", "درهم"), "SAR": ("riyal", "ریال", "ريال"), "RUB": ("₽", "руб"),
+}
+
+
 def find_currency(text: str) -> str | None:
     counts: dict[str, int] = {}
     for sign, code in CURRENCIES.items():

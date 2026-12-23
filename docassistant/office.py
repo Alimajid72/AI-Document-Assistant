@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import csv
+import email
+import email.policy
 import io
 import re
 import zipfile
@@ -49,6 +51,8 @@ def _package(name: str, data: bytes) -> tuple[str, list[Part]]:
                 return "text", _word(package, files)
             if "ppt/presentation.xml" in files:
                 return "text", _slides(package, files)
+            if "content.xml" in files:
+                return _open_document(ElementTree.fromstring(package.read("content.xml")))
         if "xl/workbook.xml" in files:
             return "table", _excel(data)
     except Problem:
@@ -128,6 +132,71 @@ def _slides(package: zipfile.ZipFile, files: set[str]) -> list[Part]:
         lines = [_run_text(p) for p in root.iter(f"{A}p") if id(p) not in in_tables] + [GAP.join(r) for t in tables for r in t]
         pages.append((_tidy("\n".join(lines)), tables))
     return pages
+
+
+# --- OpenOffice and LibreOffice
+
+def _open_text(node) -> str:
+    out = [node.text or ""]
+    for child in node:
+        tag = child.tag.rsplit("}", 1)[-1]
+        if tag == "s":
+            out.append(" " * min(50, int(next((v for k, v in child.attrib.items() if k.endswith("}c")), "1"))))
+        elif tag == "tab":
+            out.append(GAP)
+        elif tag == "line-break":
+            out.append("\n")
+        elif tag != "annotation":
+            out.append(_open_text(child))
+        out.append(child.tail or "")
+    return "".join(out)
+
+
+def _open_rows(table) -> Table:
+    rows: Table = []
+
+    def times(node, kind: str) -> int:
+        return int(next((v for k, v in node.attrib.items() if k.endswith(f"}}number-{kind}-repeated")), "1"))
+
+    for row in (n for n in table.iter() if n.tag.endswith("}table-row")):
+        cells: list[str] = []
+        for cell in row:
+            if cell.tag.endswith(("}table-cell", "}covered-table-cell")):
+                text = _cell(" ".join(_open_text(p) for p in cell if p.tag.endswith("}p")))
+                cells += [text] * (min(times(cell, "columns"), 200) if text else min(times(cell, "columns"), 50))
+        rows += [cells] * (min(times(row, "rows"), 1000) if any(cells) else 1)
+    return rows
+
+
+def _open_document(root) -> tuple[str, list[Part]]:
+    body = next(n for n in root if n.tag.endswith("}body"))[0]
+    kind = body.tag.rsplit("}", 1)[-1]
+    if kind == "spreadsheet":
+        name = lambda t: next((v for k, v in t.attrib.items() if k.endswith("}name")), "")  # noqa: E731
+        return "table", [p for t in body if t.tag.endswith("}table") for p in _table_pages(_open_rows(t), f"Sheet {name(t)}", None)]
+
+    def blocks(node) -> tuple[list[str], list[Table]]:
+        lines, tables = [], []
+        for child in node:
+            tag = child.tag.rsplit("}", 1)[-1]
+            if tag in ("p", "h"):
+                lines.append(_open_text(child))
+            elif tag == "table":
+                rows = _open_rows(child)
+                tables.append(rows)
+                lines += [GAP.join(r) for r in rows]
+            elif tag not in ("tracked-changes", "notes"):
+                more = blocks(child)
+                lines += more[0]
+                tables += more[1]
+        return lines, tables
+
+    if kind == "presentation":
+        parts = [blocks(page) for page in body if page.tag.endswith("}page")]
+        return "text", [(_tidy("\n".join(lines)), tables) for lines, tables in parts]
+    lines, tables = blocks(body)
+    text = _tidy("\n".join(lines)).split("\n")
+    return "text", [("\n".join(text[i:i + LINES_PER_PAGE]), tables if i == 0 else []) for i in range(0, len(text), LINES_PER_PAGE)]
 
 
 def _tidy(text: str) -> str:
@@ -220,6 +289,47 @@ class _Html(HTMLParser):
             self.parts.append(re.sub(r"\s+", " ", data))
 
 
+def _rich_text(text: str) -> str:
+    """The words of an RTF file, without its commands."""
+    out, stack, skip, after = [], [], False, 0
+    for m in re.finditer(r"\\([a-z]{1,32})(-?\d{1,10})? ?|\\'([0-9a-f]{2})|\\([^a-z])|([{}])|[\r\n]+|(.)", text, re.I | re.S):
+        word, number, code, sign, brace, letter = m.groups()
+        if brace == "{":
+            stack.append(skip)
+        elif brace == "}":
+            skip = stack.pop() if stack else False
+        elif sign == "*" or word in ("fonttbl", "colortbl", "stylesheet", "info", "pict", "object", "header", "footer", "fldinst", "themedata"):
+            skip = True
+        elif skip:
+            continue
+        elif word in ("par", "line", "row", "sect", "page"):
+            out.append("\n")
+        elif word in ("tab", "cell"):
+            out.append(GAP)
+        elif word == "u":
+            out.append(chr(int(number) % 65536))
+            after = 1  # the next sign is only for old programs
+        elif code or letter or sign in ("\\", "{", "}", "~"):
+            if after:
+                after = 0
+            else:
+                out.append(bytes([int(code, 16)]).decode("cp1252", "replace") if code else letter or (" " if sign == "~" else sign))
+    return "".join(out).encode("utf-16", "surrogatepass").decode("utf-16", "replace")
+
+
+def _mail(data: bytes) -> str:
+    message = email.message_from_bytes(data, policy=email.policy.default)
+    body = message.get_body(("plain", "html"))
+    text = body.get_content() if body else ""
+    if body and body.get_content_type() == "text/html":
+        reader = _Html()
+        reader.feed(text)
+        text = "".join(reader.parts)
+    added = [a.get_filename() for a in message.iter_attachments() if a.get_filename()]
+    head = [f"{n}: {message[n]}" for n in ("From", "To", "Cc", "Date", "Subject") if message[n]]
+    return "\n".join([*head, *([f"Attached files, not read here: {', '.join(added)}"] if added else []), "", text])
+
+
 def _decode(data: bytes) -> str | None:
     if data[:2] in (b"\xff\xfe", b"\xfe\xff"):
         try:
@@ -239,6 +349,10 @@ def _plain(name: str, data: bytes) -> tuple[str, list[Part]] | None:
     if text is None or not text.strip():
         return None
     ending = name.lower().rsplit(".", 1)[-1]
+    if text.startswith("{\\rtf"):
+        text = _rich_text(text)
+    elif ending == "eml":
+        text = _mail(data)
     if ending in ("csv", "tsv"):
         try:
             split = csv.Sniffer().sniff("\n".join(text.splitlines()[:30]), ",;\t|").delimiter

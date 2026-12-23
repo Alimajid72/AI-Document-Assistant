@@ -369,3 +369,12 @@ dialog details > * { margin-top: 11px; }
 td.date { white-space: nowrap; }
 .answerNote { display: flex; gap: 9px; margin-top: 12px; padding: 9px 13px; font-size: 14.5px; color: var(--quiet); }
 .answerNote .i { width: 18px; height: 18px; flex: none; margin-top: 2px; }
+.answer > .again { margin-top: 12px; }
+@media (max-width: 720px) {
+  .top h1 { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+}
+@media (max-width: 480px) { /* the name of the file gets its own line */
+  #documentView .top { flex-wrap: wrap; }
+  #documentView .top h1 { order: 3; flex: 1 0 100%; }
+  #documentView .top .buttons { margin-left: auto; }
+}

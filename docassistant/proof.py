@@ -4,6 +4,7 @@ from __future__ import annotations
 import re
 import unicodedata
 from datetime import date
+from functools import lru_cache
 from decimal import Decimal
 from difflib import SequenceMatcher
 
@@ -86,6 +87,7 @@ def prove(quote: Quote, documents: list[Document]) -> Source | None:
     return None
 
 
+@lru_cache(maxsize=5000)  # the same pages are needed for every question
 def facts(text: str) -> list[tuple[str, set]]:
     """The dates and numbers of a text, each with every value that it can mean: 01-09-2026 and 1 September 2026 are the same day."""
     found: list[tuple[str, set]] = []
@@ -109,10 +111,10 @@ def unknown(answer: str, documents: list[Document], allowed: str = "") -> list[s
     """Dates and larger numbers of the answer that stand neither in the documents nor in the question."""
     for d in documents:
         answer = answer.replace(d.name, " ")
-    text = "\n".join([allowed, *(d.text for d in documents)])
-    values: set[date | Decimal] = set().union(*(v for _, v in facts(text)))
+    texts = [allowed, *(p.text for d in documents for p in d.pages)]
+    values: set[date | Decimal] = set().union(*(v for t in texts for _, v in facts(t)))
     values |= {Decimal(v.year) for v in values if isinstance(v, date)}
-    digits = re.sub(r"\D", "", text)
+    digits = " ".join(re.sub(r"\D", "", t) for t in texts)
     return [raw for raw, v in facts(answer) if _weighty(raw) and v and not v & values
             and not (len(only := re.sub(r"\D", "", raw)) > 5 and only in digits and not DATE.fullmatch(raw))]
 
@@ -127,7 +129,7 @@ def evidence(question: str, answer: str, documents: list[Document], most: int = 
         for p in d.pages:
             rows = [r for r in p.text.split("\n") if r.strip()]
             for i, row in enumerate(rows):
-                if values := set().union(*(v for _, v in facts(row))):
+                if any(c.isdigit() for c in row) and (values := set().union(*(v for _, v in facts(row)))):
                     passage = "\n".join(rows[max(0, i - 1): i + 1])  # the line above often holds the name of the value
                     lines.append((values, len(words & set(map(_same, TOKEN.findall(passage)))), Source(document=d.name, page=p.number, text=passage)))
     sources: list[Source] = []

@@ -31,6 +31,9 @@ def unread_pages(document: Document) -> list[str]:
             problems.append(f"Page {page.number}: no readable text. If text should be there, use a sharper scan or photo")
         elif page.source == "ocr" and page.confidence < MIN_CONFIDENCE:
             problems.append(f"Page {page.number} is hard to read")
+    written = [str(p.number) for p in document.pages if p.source == "ai"]
+    if written:
+        problems.append(f"The AI wrote down page {', '.join(written)} from the picture. Compare important names, dates and amounts")
     return problems
 
 

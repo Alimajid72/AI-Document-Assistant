@@ -88,7 +88,7 @@ def build(records: list[Record], documents: list[Document], talk: list[dict] = (
             if reply["warning"]:
                 out.append(("small", f"Note: {reply['warning']}"))
             if reply.get("web"):
-                out += [("bold", "From Wikipedia, not from the document"), ("text", reply["web"]["text"])]
+                out += [("bold", "References from Wikipedia, not from your documents"), ("text", reply["web"]["text"])]
                 out += [("small", f"{s['title']}: {s['url']} (CC BY-SA 4.0)") for s in reply["web"]["sources"]]
             if reply["advice"]:
                 out += [("bold", "Explained by the AI, not from your documents"), ("text", reply["advice"])]

@@ -30,6 +30,7 @@ class Gemini:
 
         self._client = genai.Client(api_key=key, http_options={"timeout": 120_000})
         self._models = [m for m in models if m]
+        self._second: Gemini | None = None
         self._rests: dict[str, float] = {}  # a model whose limit is used up is not asked again before this time
 
     def ask(self, instructions, prompt, schema, pictures=()):
@@ -48,7 +49,7 @@ class Gemini:
         config = types.GenerateContentConfig(system_instruction=instructions, temperature=0,
                                              response_mime_type="application/json", response_schema=schema,
                                              max_output_tokens=2000 if sound else None,
-                                             http_options=types.HttpOptions(timeout=120_000 if pictures else 25_000))  # a question must not hang; on an unclear recording the AI can repeat one word without end
+                                             http_options=types.HttpOptions(timeout=120_000 if pictures else 1000 * getattr(schema, "seconds", 25)))  # a question must not hang; on an unclear recording the AI can repeat one word without end
         problem = AiError("The AI did not answer. Please try again.")
         ready = [m for m in self._models if self._rests.get(m, 0) <= time.time()]
         if not ready:
@@ -73,15 +74,30 @@ class Gemini:
                         raise AiError("The AI could not process this document.") from None
                     else:
                         problem = AiError("The AI service is busy. Please try again.")
+                        if error.code == 504:
+                            break  # too slow: the other model may be faster
                     time.sleep(1.5 * (attempt + 1))
                 except ValidationError:
                     if sound:
                         raise AiError("The words could not be understood. Speak closer to the microphone, or choose your language in the list.") from None
                     problem = AiError("The AI gave an answer that could not be used. Please try again.")
+                except httpx2.TimeoutException:
+                    problem = AiError("The AI took too long. Please try again.")
+                    break
                 except httpx2.HTTPError:  # no internet, timeout
                     problem = AiError("The AI cannot be reached. Check the internet connection.")
                     time.sleep(1)
         raise problem
+
+    @property
+    def helper(self) -> Gemini | None:
+        """The second model, which checks the answers of the first one. It has its own limit."""
+        if len(self._models) < 2 or any(self._rests.get(m, 0) > time.time() for m in self._models[:2]):
+            return None
+        if not self._second:
+            self._second = Gemini.__new__(Gemini)
+            self._second._client, self._second._models, self._second._rests, self._second._second = self._client, self._models[1:2], self._rests, None
+        return self._second
 
     def _used_up(self) -> AiError:
         wait = min(self._rests.values()) - time.time()
