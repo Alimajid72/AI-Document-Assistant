@@ -110,3 +110,8 @@ def test_no_internet(contract, fake_ai, monkeypatch):
     monkeypatch.setenv("WIKIPEDIA_CONTACT", "https://example.org")
     reply = chat.ask("What is a lease?", [contract], fake_ai({"found": False, "answer": "No.", "background": ["lease law"]}), web=True)
     assert "cannot be reached" in reply.web.text and not reply.web.sources
+
+
+def test_each_document_gets_its_own_paragraph():
+    a, b = reading.read("a.txt", b"One"), reading.read("b.txt", b"Two")
+    assert chat._apart("a.txt: 5.00 EUR. b.txt: See a.txt, page 1. Fine.", [a, b]) == "a.txt: 5.00 EUR.\n\nb.txt: See a.txt, page 1. Fine."

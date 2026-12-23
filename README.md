@@ -6,7 +6,7 @@ Upload almost any document: PDF, Word, Excel, PowerPoint, CSV, text, a scan or a
 
 ![A rental agreement next to its results: key points, and what is there and what is missing](docs/contract.png)
 
-![A search in all documents, with the document and the page of each place](docs/find.png)
+![A conversation about all documents: each answer names the document and the page, and can be saved, copied or deleted](docs/find.png)
 
 ![A rental agreement with a question, the answer with quotes, and advice marked as the view of the AI](docs/ask.png)
 
@@ -14,7 +14,7 @@ Upload almost any document: PDF, Word, Excel, PowerPoint, CSV, text, a scan or a
 
 1. **Upload** any file at the top, or click a file type below. On the phone you can take a photo. One document opens by itself, several appear in the list.
 2. **See the data:** summary, key points, what is missing, names, dates, amounts and tables. Each value links to its page.
-3. **Ask and save:** open “Ask AI” next to the document, and save the result as Word, PDF or Excel. With several documents, “Where is it?” finds the document and the page.
+3. **Ask and save:** open “Ask AI” next to the document, and save the result as Word, PDF or Excel. With several documents, one question on the start page covers all of them.
 
 "Ready" means that no check found a problem. "Please check" names the value that you should compare with the page.
 
@@ -33,7 +33,8 @@ Old `.doc`, `.xls` and `.ppt` files, and files with a password, must be saved in
 
 - **Finds the data:** supplier, invoice number, dates, net, VAT, total, line items, bank transactions, and with AI a summary and the other details of any document.
 - **Shows what is missing (with AI):** the AI lists what a document of this kind usually contains. What it found comes with the page, checked by the program. The rest is marked “Not found”. If the AI could not read the whole document, nothing is called missing.
-- **Finds where something stands:** search all documents at once for a word, a name, an amount or, with AI, a topic. The request and the documents can be in different languages. You get every document, page and passage, and one click opens the page.
+- **Finds where something stands:** ask all documents at once for a word, a name or a topic. The question and the documents can be in different languages. The answer names the document and page of each passage, and one click opens the page. For short requests, the program also looks for the exact words in every page itself.
+- **The conversation goes on:** ask again, ask about “page 1”, or click a suggested question. The AI knows the last six questions and answers. Each answer has its own Save, Copy and Delete.
 - **Checks instead of guessing:** sums, VAT, dates, duplicates, scan quality. A value that the AI gives but that is not on the page goes to review.
 - **Conversation (with AI):** ask in any language. Answers come with file, page and quote. The program checks that the quote is really there and does the arithmetic itself. Without AI, it shows the best matching passages.
 - **Advice (with AI):** ask for an explanation, an opinion or a solution, or disagree. The AI’s own view stands in a separate box, never mixed with what the document says.

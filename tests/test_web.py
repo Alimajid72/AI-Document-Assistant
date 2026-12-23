@@ -3,6 +3,7 @@ import io
 import time
 
 import pytest
+from docx import Document as Word
 from fastapi.testclient import TestClient
 from make_samples import CONTRACT, text_pdf
 from openpyxl import load_workbook
@@ -379,13 +380,27 @@ def test_a_free_key_is_said_openly(app, monkeypatch):
     assert app.get("/api/state").json()["paid"] is True
 
 
-def test_find_names_document_and_page(app, tmp_path):
-    assert app.post("/api/find", json={"text": "rent"}).status_code == 409
+def test_the_conversation_goes_on(app, monkeypatch, fake_ai):
     id_ = add(app, "contract.pdf", text_pdf(CONTRACT))
     add(app, "b.txt", b"Nothing about it here")
     wait(app)
-    found = app.post("/api/find", json={"text": "waste is collected"}).json()
-    assert [(p["id"], p["document"], p["page"]) for p in found["places"]] == [(id_, "contract.pdf", 3)] and found["without"] == ["b.txt"]
-    assert app.post("/api/speech", content=b"x").status_code == 409  # no AI
-    other = begin(app)
-    assert app.post("/api/find", json={"text": "rent"}, headers=other).status_code == 409  # another visitor finds nothing
+    helper = fake_ai({"found": True, "answer": "The contract says it.", "next": ["When?", " "],
+                      "quotes": [{"document": "contract.pdf", "page": 1, "text": "The monthly rent is GBP 1,480.00"}]})
+    monkeypatch.setattr(store.ai, "connect", lambda: helper)
+    first = app.post("/api/chat", json={"question": "waste is collected"}).json()
+    assert [(s["id"], s["page"]) for s in first["sources"]] == [(id_, 1), (id_, 3)]  # page 3 was found by the program itself
+    assert first["without"] == ["b.txt"] and first["next"] == ["When?"]
+    app.post("/api/chat", json={"question": "Page 1, what does it say?"})
+    assert "waste is collected" in helper.calls[1][1] and "(from contract.pdf, page 3)" in helper.calls[1][1]  # it knows what was said
+    talk = app.get("/api/chat").json()
+    assert app.get("/api/state").json()["asked"] == 2
+    one = app.get(f"/api/export/docx?talk=true&results=false&turn={talk[0]['id']}")
+    text = "\n".join(p.text for p in Word(io.BytesIO(one.content)).paragraphs)
+    assert "waste is collected" in text and "Page 1, what" not in text
+    app.delete(f"/api/chat/{talk[0]['id']}")
+    assert [t["question"] for t in app.get("/api/chat").json()] == ["Page 1, what does it say?"]
+    assert app.get("/api/chat", headers=begin(app)).json() == []  # another visitor sees nothing
+
+
+def test_speech_needs_the_ai(app):
+    assert app.post("/api/speech", content=b"x").status_code == 409

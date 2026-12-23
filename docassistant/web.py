@@ -17,6 +17,7 @@ import secrets
 import socket
 import threading
 import time
+import uuid
 import webbrowser
 from contextlib import asynccontextmanager
 from contextvars import ContextVar
@@ -57,10 +58,6 @@ class Fields(BaseModel):
 class Question(BaseModel):
     question: str = Field(min_length=1, max_length=4000)
     documents: list[str] = []
-
-
-class Search(BaseModel):
-    text: str = Field(min_length=1, max_length=500)
 
 
 class Key(BaseModel):
@@ -227,7 +224,7 @@ def create_app(folder: Path | None = None, host: str = "", password: str = "") -
         key = bool(settings.get("GEMINI_API_KEY"))
         with store().lock:  # never show a result before its checks are done
             documents = [short(e) for e in store().entries.values()]
-        return {"online": bool(host), "password": bool(host and password), "max_mb": max_mb, "has_key": key, "ai": key and store().use_ai, "paid": settings.get("GEMINI_KEY_IS_PAID") == "yes", "web": store().use_web, "web_ready": bool(lookup.contact()), "documents": documents}
+        return {"online": bool(host), "password": bool(host and password), "max_mb": max_mb, "has_key": key, "ai": key and store().use_ai, "paid": settings.get("GEMINI_KEY_IS_PAID") == "yes", "web": store().use_web, "web_ready": bool(lookup.contact()), "documents": documents, "asked": len(store().talk)}
 
     @app.post("/api/key")
     def save_key(body: Key):
@@ -349,18 +346,7 @@ def create_app(folder: Path | None = None, host: str = "", password: str = "") -
         store().remove(entry(id_).id)
         return {"ok": True}
 
-    # --- find something in all documents
-
-    @app.post("/api/find")
-    def find(body: Search):
-        ready = store().ready()
-        if not ready or not body.text.strip():
-            raise HTTPException(409, "Add a document first, and wait until it is read.")
-        found = finder.find(body.text, [e.document for e in ready], store().provider()).model_dump()
-        ids = {e.name: e.id for e in ready}
-        for place in found["places"]:
-            place["id"] = ids[place["document"]]
-        return found | {"documents": len(ready)}
+    # --- speech
 
     @app.post("/api/speech")
     async def spoken(request: Request):
@@ -400,11 +386,14 @@ def create_app(folder: Path | None = None, host: str = "", password: str = "") -
         if not documents:
             raise HTTPException(409, "Add a document first, and wait until it is read.")
         provider = store().provider()
-        history = [(t["question"], f'{t["reply"]["text"]}\n{t["reply"]["advice"]}'.strip()) for t in about(body.documents)]
+        history = [(t["question"], "\n".join(filter(None, [t["reply"]["text"], t["reply"]["advice"], *(f'(from {s["document"]}, page {s["page"]})' for s in t["reply"]["sources"][:10])]))) for t in about(body.documents)]
         try:
             reply = chat.ask(body.question, documents, provider, history, web=store().use_web) if provider else chat.search(body.question, documents)
         except ai.AiError as error:
             raise HTTPException(502, str(error)) from None
+        finder.add(reply, body.question, documents)
+        if reply.sources and len(documents) > 1:
+            reply.without = [d.name for d in documents if d.name not in {s.document for s in reply.sources}]
         ids = {e.name: e.id for e in store().ready()}
         data = reply.model_dump()
         waiting = sum(e.state in ("waiting", "reading") for e in list(store().entries.values()) if not body.documents or e.id in body.documents)
@@ -413,8 +402,13 @@ def create_app(folder: Path | None = None, host: str = "", password: str = "") -
             data["warning"] = f"{data['warning']} {note}" if data["warning"] else note
         for source in data["sources"]:
             source["id"] = ids.get(source["document"])
-        store().talk.append({"question": body.question, "documents": body.documents, "reply": data})
+        store().talk.append({"id": uuid.uuid4().hex, "question": body.question, "documents": body.documents, "reply": data})
         return data
+
+    @app.delete("/api/chat/{id_}")
+    def forget_one(id_: str):
+        store().talk[:] = [t for t in store().talk if t["id"] != id_]
+        return {"ok": True}
 
     # --- export
 
@@ -430,7 +424,7 @@ def create_app(folder: Path | None = None, host: str = "", password: str = "") -
         return {"ok": True}
 
     @app.get("/api/export/{kind}")
-    def download(kind: str, layout: str = "", document: str = "", results: bool = True, talk: bool = False, text: bool = False):
+    def download(kind: str, layout: str = "", document: str = "", results: bool = True, talk: bool = False, text: bool = False, turn: str = ""):
         ready = store().ready([document] if document else None)
         if not ready and (results or not talk or kind not in ("docx", "pdf")):
             raise HTTPException(409, "There is nothing to export yet.")
@@ -443,7 +437,7 @@ def create_app(folder: Path | None = None, host: str = "", password: str = "") -
         if kind == "xlsx":
             data, mime = export.to_excel(records, [e.document for e in ready], columns, names, failed), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
         elif kind in ("docx", "pdf"):
-            parts = report.build(records, [e.document for e in ready], about([document] if document else []) if talk else [], text, results)
+            parts = report.build(records, [e.document for e in ready], [t for t in about([document] if document else []) if not turn or t["id"] == turn] if talk else [], text, results)
             data, mime = (report.to_word(parts), "application/vnd.openxmlformats-officedocument.wordprocessingml.document") if kind == "docx" else (report.to_pdf(parts), "application/pdf")
         elif kind == "csv":
             data, mime = export.to_csv(records, columns, names), "text/csv; charset=utf-8"

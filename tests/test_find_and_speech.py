@@ -4,8 +4,7 @@ import wave
 import numpy as np
 import pytest
 
-from docassistant import finder, reading, speech
-from docassistant.ai import AiError
+from docassistant import chat, finder, reading, speech
 
 
 def sound(seconds=1.0, voice=True, noise=0.0):
@@ -25,24 +24,21 @@ def documents():
 
 
 @pytest.mark.parametrize("request_, expected", [
-    ("break clause", [("a.txt", 1)]), ("rent", [("a.txt", 2 + 1)]), ("150.00", []), ("1,150.00", [("a.txt", 1)]), ("1,150", []), ("كرايہ", [("b.txt", 2)]), ("zebra", []), ("?", []),
+    ("break clause", [("a.txt", 1)]), ("rent", [("a.txt", 1)]), ("150.00", []), ("1,150.00", [("a.txt", 1)]), ("1,150", []), ("كرايہ", [("b.txt", 1)]), ("zebra", []), ("?", []),
 ])
 def test_words(documents, request_, expected):
-    assert [(p.document, p.count) for p in finder.words(request_, documents)] == expected
+    assert [(p.document, p.page) for p in finder.words(request_, documents)] == expected
 
 
-def test_ai_adds_subjects_but_only_proven_ones(documents, fake_ai):
-    ai = fake_ai({"spots": [{"document": "b.txt", "page": 9, "text": "Notice of six months", "why": "Notice period"},
-                            {"document": "a.txt", "page": 1, "text": "The rent is free", "why": "Invented"}]})
-    found = finder.find("cancel", documents, ai)
-    assert [(p.document, p.page, p.why) for p in found.places] == [("b.txt", 1, "Notice period")] and found.without == ["a.txt"]
-
-
-def test_search_goes_on_without_ai(documents, fake_ai):
-    found = finder.find("break clause", documents, fake_ai(AiError("Busy.")))
-    assert len(found.places) == 1 and "Busy" in found.warning
-    assert finder.find("clause that ends", documents).places[0].document == "a.txt"
-    assert not finder.find("zebra", documents).places
+def test_words_that_the_answer_left_out_are_added(documents):
+    reply = chat.Reply(text="Not found", found=False)
+    finder.add(reply, "break clause", documents)
+    assert [(s.document, s.page) for s in reply.sources] == [("a.txt", 1)] and "hold the words" in reply.warning
+    finder.add(reply, "break clause", documents)
+    assert len(reply.sources) == 1  # never twice
+    question = chat.Reply(text="")
+    finder.add(question, "is the rent in this contract too high", documents)
+    assert not question.sources
 
 
 def test_speech(fake_ai):

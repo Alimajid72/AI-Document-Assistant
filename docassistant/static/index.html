@@ -75,14 +75,14 @@
       <div id="mine" hidden>
         <div class="head"><h2>My documents</h2><div class="buttons"><button id="exportButton"><svg class="i" aria-hidden="true"><use href="#i-save"/></svg>Save all data</button><button id="fresh" class="remove"><svg class="i" aria-hidden="true"><use href="#i-trash"/></svg>Delete everything</button></div></div>
         <form id="findForm">
-          <label for="find"><b>Where is it?</b><span>Search inside all your documents. You see in which document and on which page it stands.</span></label>
-          <div class="line"><input id="find" type="search" dir="auto" maxlength="500" placeholder="A word, a name, an amount or a topic, in any language"><button class="main"><svg class="i" aria-hidden="true"><use href="#i-search"/></svg>Find</button></div>
+          <label for="find"><b>Ask or find something</b><span>In all your documents at once. You get the answer with document and page, and can go on asking for as long as you like.</span></label>
+          <div class="line"><input id="find" dir="auto" maxlength="4000" autocomplete="off" placeholder="A question, a word, a name or a topic, in any language"><button class="main"><svg class="i" aria-hidden="true"><use href="#i-send"/></svg>Ask</button></div>
           <div class="line"><button type="button" id="findMic" aria-pressed="false"><svg class="i" aria-hidden="true"><use href="#i-mic"/></svg><span>Speak</span></button><select class="voice" aria-label="Language you speak"></select></div>
           <p id="findHears" class="hears" role="status" hidden></p>
-          <div id="found" aria-live="polite" hidden></div>
+          <a id="goOn" href="#/ask" hidden><svg class="i" aria-hidden="true"><use href="#i-chat"/></svg><span></span></a>
         </form>
         <div class="tools">
-          <input id="search" type="search" placeholder="Filter the list by name, company or amount" aria-label="Filter the list">
+          <input id="search" type="search" hidden placeholder="Show only files with this name or company" aria-label="Show only files with this name or company">
           <div class="filters" role="group" aria-label="Filter">
             <button data-filter="all" aria-pressed="true">All <b id="nAll"></b></button>
             <button data-filter="ready" aria-pressed="false">Ready <b id="nReady"></b></button>
@@ -96,7 +96,7 @@
 
   <section id="documentView" hidden>
     <div class="top">
-      <a class="back" href="#/"><svg class="i" aria-hidden="true"><use href="#i-back"/></svg><span>All documents</span></a>
+      <a class="back" id="back" href="#/"><svg class="i" aria-hidden="true"><use href="#i-back"/></svg><span id="backText">All documents</span></a>
       <h1 id="docName"></h1>
       <div class="buttons" id="docButtons">
         <button id="excelThis" class="main"><svg class="i" aria-hidden="true"><use href="#i-save"/></svg>Save as …</button>
@@ -124,15 +124,15 @@
 
   <section id="askView" hidden>
     <div class="askTop"><h1>Ask your documents</h1>
-      <label>Search in <select id="scope"></select></label>
+      <label>About <select id="scope"></select></label>
     </div>
     <div id="chat">
       <div id="aiOff" class="note info">The AI is off, so you only see the passages that fit your question. For real answers, summaries and advice, <button class="link" id="aiOffButton">switch it on</button>.</div>
       <div id="talk" aria-live="polite"></div>
-      <div class="talkTools"><button type="button" id="saveTalk" class="link">Save this conversation</button><button type="button" id="forget" class="link">Delete it</button></div>
+      <div class="talkTools"><button type="button" id="saveTalk"><svg class="i" aria-hidden="true"><use href="#i-save"/></svg>Save conversation</button><button type="button" id="forget" class="remove"><svg class="i" aria-hidden="true"><use href="#i-trash"/></svg>Delete conversation</button></div>
       <form id="askForm">
         <p id="listening" class="hears" role="status" hidden></p>
-        <textarea id="question" dir="auto" rows="1" maxlength="4000" placeholder="Ask, discuss, or let it suggest a solution" aria-label="Your question"></textarea>
+        <textarea id="question" dir="auto" rows="1" maxlength="4000" placeholder="Ask, ask again, or disagree" aria-label="Your question"></textarea>
         <div class="line">
           <button type="button" id="mic" aria-pressed="false"><svg class="i" aria-hidden="true"><use href="#i-mic"/></svg><span>Speak</span></button>
           <select class="voice" aria-label="Language you speak"></select>
@@ -187,7 +187,8 @@
     <dt>What is there and what is missing</dt><dd>The AI knows what a document of this kind usually contains and shows what it found, with the page, and what it did not find.</dd>
     <dt>Correct a value</dt><dd>Open the document and press “Correct a value”. The numbers are checked again when you save.</dd>
     <dt>“Ready” and “Please check”</dt><dd>Ready means that no check found a problem. Please check means that a number does not fit or could not be read. Compare it with the page.</dd>
-    <dt>Find something</dt><dd>On the page Documents, write under “Where is it?” what you look for. You get every document and page with the passage. Click it to open that page.</dd>
+    <dt>Ask or find something</dt><dd>On the page Documents, write a question, a word or a topic. The answer names every document and page. Click one to open it, and “Back to the conversation” brings you back. You can go on asking: the AI knows what you talked about.</dd>
+    <dt>Save or delete an answer</dt><dd>Under each answer you find Save, Copy and Delete. “Save conversation” saves the whole conversation as Word, PDF or text.</dd>
     <dt>Ask a question</dt><dd>Open a document and press “Ask AI”, or press “Ask” at the top for all documents. Type in any language, or choose your language next to the microphone and speak. With “Any language” the AI recognises the language by itself, and your words appear after you press “Stop”. Press “Send” when the question is complete. Under each answer you see the file and page. Click it to open that page. “The AI’s own view” is advice, not a content of your document.<span id="helpWeb" hidden> “From Wikipedia” is general knowledge from the internet, with a link.</span></dd>
     <dt>Save the data</dt><dd>“Save as …” in a document saves that one, “Save all data” the whole list, as Word, PDF, Excel, CSV or JSON. Under the answers you can save the conversation as Word, PDF or text.</dd>
     <dt>Where does my voice go?</dt><dd>With a chosen language, your browser turns the sound into text. Chrome and Edge send it to Google or Microsoft for this. With “Any language”, the recording goes to Google Gemini. This program does not store it.</dd>

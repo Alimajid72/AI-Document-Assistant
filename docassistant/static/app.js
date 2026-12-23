@@ -84,8 +84,17 @@ const route = attempt(async () => {
     await loadDocument();
     await drawTalk();
   } else state.open = state.shown = null;
-  if (name === "ask") { $("askView").append($("chat")); drawScope(id); await drawTalk(); $("talk").scrollTop = $("talk").scrollHeight; if (!small()) $("question").focus(); }
-  if (name === "documents") drawList();
+  if (name === "ask") { $("askView").append($("chat")); drawScope(id); 
+    state.fromTalk = true;
+    await drawTalk();
+    if (state.talkTop !== undefined) $("talk").scrollTop = state.talkTop; // back from a page: the same place again
+    delete state.talkTop;
+    if (!small()) $("question").focus();
+    if (state.ask) { $("question").value = state.ask; delete state.ask; $("askForm").requestSubmit(); }
+  }
+  if (name === "documents") { state.fromTalk = false; await refresh(); drawList(); }
+  $("back").href = state.fromTalk ? "#/ask" : "#/";
+  $("back").ariaLabel = $("backText").textContent = state.fromTalk ? "Back to the conversation" : "All documents";
 });
 addEventListener("hashchange", () => { route(); $("view").scrollTop = 0; });
 
@@ -100,7 +109,7 @@ async function refresh() {
   try {
     const now = await api("/state");
     const before = state.documents.find((d) => d.id === state.open);
-    Object.assign(state, { documents: now.documents, ai: now.ai, hasKey: now.has_key, online: now.online, password: now.password, maxMb: now.max_mb, paid: now.paid, web: now.web, webReady: now.web_ready });
+    Object.assign(state, { asked: now.asked, documents: now.documents, ai: now.ai, hasKey: now.has_key, online: now.online, password: now.password, maxMb: now.max_mb, paid: now.paid, web: now.web, webReady: now.web_ready });
     const text = JSON.stringify(now);
     if (text !== lastList) { lastList = text; drawList(); drawAi(); }
     const open = state.documents.find((d) => d.id === state.open);
@@ -145,6 +154,10 @@ function drawList() {
   $("first").hidden = some;
   $("mine").hidden = !some;
   $("documentsView").classList.toggle("some", some);
+  $("goOn").hidden = !state.asked;
+  $("goOn").lastElementChild.textContent = `Go on with the conversation (${state.asked} ${state.asked === 1 ? "question" : "questions"})`;
+  if (all.length <= 5) $("search").value = ""; // a short list needs no filter
+  $("search").hidden = all.length <= 5;
   $("exportButton").disabled = !all.some((d) => d.state === "done");
   $("nAll").textContent = all.length;
   $("nReady").textContent = all.filter(isReady).length;
@@ -160,7 +173,11 @@ function drawList() {
       el("span", { className: "sum", textContent: d.total ? `${d.total} ${d.currency || ""}` : "" }),
       el("span", { className: "badge " + kind, textContent: text }), el("span", { className: "open", textContent: "Open ›" })));
   }));
-  if (!shown.length && some) $("list").replaceChildren(el("li", { className: "nothing", textContent: "No document fits. Change the search or choose All." }));
+  if (!shown.length && some) {
+    const ask = el("button", { textContent: "Ask this in all documents" });
+    ask.onclick = () => { $("find").value = $("search").value; $("search").value = ""; $("findForm").requestSubmit(); };
+    $("list").replaceChildren(el("li", { className: "nothing" }, el("p", { textContent: "No file has this name. Change it, or choose All." }), $("search").value.trim() ? ask : ""));
+  }
 }
 $("search").oninput = drawList;
 for (const button of document.querySelectorAll("[data-filter]")) {
@@ -348,7 +365,6 @@ $("removeThis").onclick = attempt(async () => {
   if (!confirm(`Remove ${$("docName").textContent} and its data from the program? Your own file is not deleted.`)) return;
   await api("/documents/" + state.open, { method: "DELETE" });
   say("Removed.");
-  clearFound();
   await refresh();
   go("#/");
 });
@@ -364,18 +380,27 @@ function drawScope(chosen = $("scope").value) {
   $("scope").replaceChildren(el("option", { value: "", textContent: "all documents" }), ...ready.map((d) => el("option", { value: d.id, textContent: d.name })));
   $("scope").value = ready.some((d) => d.id === chosen) ? chosen : "";
 }
-function drawTurn(question, reply) {
+function drawTurn(question, reply, id) {
   const one = Boolean(state.open);
   $("talk").append(el("div", { className: "me", dir: "auto", textContent: question }));
   const box = el("div", { className: "answer" }, el("div", { dir: "auto", textContent: reply ? reply.text : "Reading and thinking ..." }));
   if (!reply) box.classList.add("thinking");
   if (reply) {
-    for (const s of reply.sources) {
+    const places = el("div", { className: "places" });
+    const first = reply.sources.filter((s, i, all) => all.findIndex((x) => x.document === s.document) === i); // one place of every document comes first
+    for (const s of [...first, ...reply.sources.filter((s) => !first.includes(s))]) {
       const button = el("button", { className: "source", title: "Open this page" }, el("b", { textContent: one ? `Page ${s.page} ›` : `${s.document}, page ${s.page} ›` }), `“${s.text}”`);
       button.disabled = !s.id;
-      button.onclick = () => (s.id === state.open ? openPage(s.page) : go(`#/document/${s.id}/${s.page}`));
-      box.append(button);
+      button.onclick = () => { if (s.id === state.open) return openPage(s.page); state.talkTop = $("talk").scrollTop; go(`#/document/${s.id}/${s.page}`); };
+      places.append(button);
     }
+    box.append(places);
+    if (reply.sources.length > 4) {
+      const all = el("button", { type: "button", className: "link", textContent: `Show all ${reply.sources.length} places` });
+      all.onclick = () => { places.classList.add("all"); all.remove(); };
+      box.append(all);
+    }
+    if (reply.without.length) box.append(el("p", { className: "without", textContent: reply.without.length <= 2 ? `Nothing quoted from: ${reply.without.join(", ")}` : `Nothing quoted from ${reply.without.length} other documents` }));
     if (reply.warning) box.append(el("div", { className: "hint", textContent: reply.warning }));
     if (reply.web) {
       box.append(el("div", { className: "advice web" }, el("b", {}, icon("globe"), "From Wikipedia, not from the document"), el("div", { dir: "auto", textContent: reply.web.text }),
@@ -386,7 +411,28 @@ function drawTurn(question, reply) {
     if (reply.advice) box.append(el("div", { className: "advice" }, el("b", {}, icon("spark"), "The AI’s own view, not from the document"), el("div", { dir: "auto", textContent: reply.advice })));
   }
   $("talk").append(box);
+  if (reply) box.append(answerTools({ question, reply, id }));
   $("talk").scrollTop = $("talk").scrollHeight;
+}
+function answerTools(turn) {
+  const button = (name, text, work) => { const b = el("button", { type: "button" }, icon(name), text); b.onclick = attempt(work); return b; };
+  return el("div", { className: "answerTools" },
+    button("save", "Save", () => saveTalk(turn)),
+    button("copy", "Copy", async () => { try { await navigator.clipboard.writeText(asText([turn])); } catch { throw new Error("The browser did not allow copying. Select the text by hand."); } say("Copied."); }),
+    button("trash", "Delete", async () => { await api("/chat/" + turn.id, { method: "DELETE" }); await drawTalk(); say("This question and its answer were deleted."); }));
+}
+function drawNext(questions) {
+  const box = el("div", { className: "next" });
+  for (const q of questions) {
+    const b = el("button", { type: "button", dir: "auto", textContent: q });
+    b.onclick = () => { $("question").value = q; $("askForm").requestSubmit(); };
+    box.append(b);
+  }
+  if (questions.length) $("talk").append(box);
+}
+function showLast() { // the answer from its beginning, not from its end
+  const last = [...$("talk").querySelectorAll(".me")].pop();
+  if (last) $("talk").scrollTop += last.getBoundingClientRect().top - $("talk").getBoundingClientRect().top - 12;
 }
 async function drawTalk() {
   const about = state.open || "";
@@ -394,7 +440,9 @@ async function drawTalk() {
   if (about !== (state.open || "")) return; // another view was opened meanwhile
   $("talk").replaceChildren();
   $("forget").hidden = $("saveTalk").hidden = !talk.length;
-  talk.forEach((t) => drawTurn(t.question, t.reply));
+  talk.forEach((t) => drawTurn(t.question, t.reply, t.id));
+  drawNext(talk.at(-1)?.reply.next || []);
+  $("talk").scrollTop = $("talk").scrollHeight;
   if (!talk.length) {
     const type = state.documents.find((d) => d.id === state.open)?.type;
     const examples = !state.ai ? ["Total amount", "Start date", "Phone number"]
@@ -418,7 +466,7 @@ $("askForm").onsubmit = attempt(async (event) => {
   if (!question || state.asking) return;
   if (!state.documents.some((d) => d.state === "done")) { say("Upload a document first."); return go("#/"); }
   state.asking = true;
-  $("talk").querySelector(".empty")?.remove();
+  $("talk").querySelector(".empty, .next")?.remove();
   setQuestion("");
   drawTurn(question, null);
   try {
@@ -429,25 +477,28 @@ $("askForm").onsubmit = attempt(async (event) => {
   } finally {
     state.asking = false;
     await drawTalk();
+    showLast();
   }
 });
 $("question").onkeydown = (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); $("askForm").requestSubmit(); } };
-async function talkAsText() {
-  const talk = await api("/chat?document=" + (state.open || ""));
-  const text = talk.map(({ question, reply }) => [`Question: ${question}`, `Answer: ${reply.text}`,
+const asText = (talk) => talk.map(({ question, reply }) => [`Question: ${question}`, `Answer: ${reply.text}`,
     ...reply.sources.map((s) => `Source: ${s.document}, page ${s.page}: "${s.text}"`), reply.warning ? `Note: ${reply.warning}` : "",
     reply.web ? [`From Wikipedia: ${reply.web.text}`, ...reply.web.sources.map((s) => `Source: ${s.title}, ${s.url}`)].join("\r\n") : "",
     reply.advice ? `The AI's own view, not from the document: ${reply.advice}` : ""].filter(Boolean).join("\r\n")).join("\r\n\r\n");
+async function talkAsText() {
+  const text = asText((await api("/chat?document=" + (state.open || ""))).filter((t) => !state.turn || t.id === state.turn));
   keep(new Blob(["\ufeff" + text], { type: "text/plain" }), `Questions and answers ${new Date().toLocaleDateString("sv")}.txt`);
 }
-$("saveTalk").onclick = () => {
+$("saveTalk").onclick = () => saveTalk();
+function saveTalk(turn) { // one answer, or the whole conversation
+  state.turn = turn?.id || "";
   state.saving = state.open;
   $("exportDialog").className = "talk";
-  $("exportTitle").textContent = "Save this conversation";
+  $("exportTitle").textContent = turn ? "Save this answer" : "Save the whole conversation";
   $("exportNote").textContent = "The file goes to your Downloads folder.";
   $("exportDialog").showModal();
-};
-$("forget").onclick = attempt(async () => { if (!confirm("Delete this conversation?")) return; await api("/chat?document=" + (state.open || ""), { method: "DELETE" }); await drawTalk(); });
+}
+$("forget").onclick = attempt(async () => { if (!confirm("Delete all questions and answers shown here? Files that you saved stay.")) return; await api("/chat?document=" + (state.open || ""), { method: "DELETE" }); await drawTalk(); });
 
 // The question field grows with its text.
 function setQuestion(text) {
@@ -459,32 +510,18 @@ function setQuestion(text) {
 }
 $("question").oninput = () => { stopListening(); setQuestion($("question").value); };
 
-// --- find something in all documents
+// --- a question from the page Documents starts or continues the conversation about all documents
 $("findForm").onsubmit = attempt(async (event) => {
   event.preventDefault();
   await finishRecording();
   stopListening();
-  const text = $("find").value.trim(), box = $("found");
-  if (!text) return;
-  box.hidden = false;
-  box.replaceChildren(el("p", { className: "thinking", textContent: "Searching all documents ..." }));
-  try { drawFound(await api("/find", { method: "POST", json: { text } }), text); } catch (error) { box.hidden = true; throw error; }
+  const text = $("find").value.trim();
+  if (!text) return $("find").focus();
+  if (state.asking) return say("The last question is still being answered.");
+  $("find").value = "";
+  state.ask = text;
+  go("#/ask");
 });
-function drawFound(found, text) {
-  const names = [...new Set(found.places.map((p) => p.document))], close = el("button", { type: "button", className: "link", textContent: "Close the search" });
-  close.onclick = clearFound;
-  $("found").replaceChildren(
-    el("p", { className: "count" }, el("b", { textContent: names.length ? `Found in ${names.length} of ${found.documents} documents` : `“${text}” was not found in your documents` }), close),
-    ...names.map((name) => el("section", {}, el("h3", { textContent: name }), ...found.places.filter((p) => p.document === name).map((p) => {
-      const button = el("button", { type: "button", className: "place" }, el("b", { textContent: `Page ${p.page}` }),
-        el("span", { dir: "auto" }, p.why ? el("strong", { textContent: p.why }) : "", `“${p.text}”`, p.count > 1 ? el("small", { textContent: ` ${p.count} times on this page` }) : ""), el("span", { className: "open", textContent: "Open ›" }));
-      button.onclick = () => go(`#/document/${p.id}/${p.page}`);
-      return button;
-    }))),
-    names.length && found.without.length ? el("small", { textContent: `Not in: ${found.without.join(", ")}` }) : "",
-    found.warning ? el("p", { className: "hint", textContent: found.warning }) : "");
-}
-function clearFound() { $("found").hidden = true; $("found").replaceChildren(); $("find").value = ""; }
 
 // --- microphone. With a chosen language the browser writes the words while the person speaks.
 // With "Any language" the page records, and the AI writes the words after Stop. Nothing is asked before Send is pressed.
@@ -492,7 +529,7 @@ const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
 const QUIET = 20000, LONGEST = 60000; // stop by itself after this time without a word, or of recording
 const MICS = {
   mic: { field: "question", note: "listening", button: "Send", write: setQuestion },
-  findMic: { field: "find", note: "findHears", button: "Find", write: (text) => ($("find").value = text) },
+  findMic: { field: "find", note: "findHears", button: "Ask", write: (text) => ($("find").value = text) },
 };
 const mic = { on: null, engine: null, recorder: null, before: "", lastWord: 0 };
 const MAIN = "en-US en-GB ur-PK hi-IN ar-SA zh-CN es-ES fr-FR de-DE ru-RU pt-BR tr-TR".split(" "); // the big international languages first
@@ -705,7 +742,7 @@ for (const button of document.querySelectorAll("[data-kind]")) {
     const one = state.documents.find((d) => d.id === state.saving), name = talk ? `Questions and answers ${day}` : one ? `${stem(one.name)} report` : `Documents ${day}`;
     if (kind === "txt") await talkAsText();
     else {
-      const wanted = new URLSearchParams({ document: one?.id || "", layout: $("layout").value, results: !talk, talk: talk || ($("withTalk").checked && !$("withTalk").parentElement.hidden), text: $("withText").checked });
+      const wanted = new URLSearchParams({ turn: talk ? state.turn : "", document: one?.id || "", layout: $("layout").value, results: !talk, talk: talk || ($("withTalk").checked && !$("withTalk").parentElement.hidden), text: $("withText").checked });
       say("Making the file ...");
       await save(`/export/${kind}?${wanted}`, `${name}.${kind}`);
     }

@@ -109,13 +109,8 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round
 #findForm .line { flex-wrap: nowrap; }
 #findForm input { font-size: 16px; }
 #findForm input ~ button { flex: none; }
-.count { display: flex; justify-content: space-between; gap: 14px; flex-wrap: wrap; padding-top: 4px; }
-#found h3 { font-size: 15.5px; margin: 16px 0 6px; overflow-wrap: anywhere; }
-#found > small, #found .hint { display: block; margin-top: 13px; }
-.place { width: 100%; display: grid; grid-template-columns: 74px minmax(0, 1fr) auto; gap: 12px; text-align: left; align-items: baseline; justify-items: start; margin-top: 7px; padding: 11px 14px; background: var(--soft); }
-.place b { color: var(--brand); white-space: nowrap; }
-.place span { overflow-wrap: anywhere; width: 100%; }
-.place strong { display: block; }
+#goOn { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; justify-self: start; }
+#goOn[hidden] { display: none; }
 .head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin: 32px 0 12px; }
 .head h2 { font-size: 24px; }
 .tools { display: flex; gap: 12px; margin-bottom: 12px; }
@@ -211,7 +206,17 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; font: 13.5px/1.5 Consolas,
 #chat { height: 100%; min-height: 0; display: flex; flex-direction: column; }
 #chat > .note { margin-top: 14px; }
 #talk { flex: 1; min-height: 0; overflow-y: auto; padding: 16px 2px; display: flex; flex-direction: column; gap: 14px; }
-.talkTools { display: flex; gap: 18px; font-size: 14px; }
+.talkTools { display: flex; gap: 8px; padding-top: 8px; }
+.talkTools button, .answerTools button { min-height: 36px; padding: 5px 12px; font-size: 14px; }
+.talkTools .i, .answerTools .i { width: 17px; height: 17px; }
+.answerTools { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 13px; padding-top: 11px; border-top: 1px solid var(--line); }
+.answerTools button { border: 0; background: var(--soft); }
+.places:not(.all) .source:nth-child(n+5) { display: none; }
+.answer > .link { margin-top: 10px; }
+.without { color: var(--quiet); font-size: 14px; margin-top: 10px; }
+.next { display: flex; flex-wrap: wrap; gap: 8px; }
+.next button { border-radius: 99px; border-color: color-mix(in srgb, var(--brand) 45%, var(--line)); color: var(--brand); text-align: left; padding: 7px 15px; }
+.nothing button { margin-top: 10px; }
 .empty { color: var(--quiet); display: grid; justify-items: center; gap: 10px; margin: auto; text-align: center; padding: 10px; }
 .empty p { font-size: 16px; margin-bottom: 4px; }
 #talk .empty button { color: var(--ink); border-radius: 99px; }
@@ -257,7 +262,7 @@ dialog details > * { margin-top: 11px; }
 .downloads button { flex-direction: column; gap: 1px; padding: 16px 6px 12px; border-radius: 14px; }
 .downloads .file { width: 38px; height: 46px; margin-bottom: 7px; }
 #reportParts { display: grid; gap: 7px; }
-.talk .onlyData, dialog:not(.talk) .onlyTalk { display: none; }
+.talk .onlyData, dialog:not(.talk) .onlyTalk { display: none !important; }
 #login { position: fixed; inset: 0; z-index: 10; background: var(--ground); display: grid; align-content: center; justify-content: center; grid-template-columns: min(330px, 86vw); gap: 10px; }
 #login h1 { font-size: 24px; margin-bottom: 14px; }
 #dropHere { position: fixed; inset: 12px; border: 3px dashed var(--brand); border-radius: 18px; background: color-mix(in srgb, var(--panel) 90%, transparent); display: grid; place-items: center; font-size: 28px; font-weight: 650; z-index: 5; pointer-events: none; }
@@ -290,8 +295,6 @@ dialog details > * { margin-top: 11px; }
   .some #upload { grid-template-columns: 1fr; justify-items: stretch; padding: 14px; gap: 10px; }
   .some #upload > .round, .some #upload p { display: none; }
   .some #upload .big { flex: 1; padding-inline: 12px; font-size: 16px; }
-  .place { grid-template-columns: minmax(0, 1fr) auto; }
-  .place span:not(.open) { grid-column: 1 / -1; grid-row: 2; }
   .tools { flex-direction: column; }
   .filters button { flex: 1; padding-inline: 6px; }
   #list a { grid-template-columns: 46px minmax(0, 1fr) auto; gap: 3px 13px; padding: 12px; }
