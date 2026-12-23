@@ -435,3 +435,27 @@ def test_explain_more_and_references(app, monkeypatch, fake_ai):
     assert app.get("/api/chat").json()[1]["question"] == "Explain more: What is the rent for the flat?"
     assert "pressed a button" in helper.calls[-1][1] and "User: What is the rent" in helper.calls[-1][1]
     assert app.post("/api/chat", json={"question": "x", "explain": "gone"}).status_code == 404 and app.post("/api/chat/gone/web").status_code == 404
+
+
+def test_questions_are_possible_before_the_summary_is_ready(app, monkeypatch, fake_ai):
+    import threading
+    go = threading.Event()
+
+    class Slow(fake_ai):
+        def ask(self, instructions, prompt, schema, pictures=()):
+            if schema.__name__ == "AiExtraction":
+                assert go.wait(10)
+            return super().ask(instructions, prompt, schema, pictures)
+    monkeypatch.setattr(store.ai, "connect", lambda: Slow({"found": True, "answer": "500.00 EUR", "quotes": [{"document": "a.txt", "page": 1, "text": "rent is 500.00 EUR"}],
+                                                          "document_type": "letter", "summary": "About rent.", "details": []}))
+    id_ = add(app, "a.txt", b"The rent is 500.00 EUR")
+    for _ in range(100):
+        d = app.get("/api/state").json()["documents"][0]
+        if d["askable"]:
+            break
+        time.sleep(0.05)
+    assert d["askable"] and d["state"] == "reading"
+    reply = app.post("/api/chat", json={"question": "What does the rent cost each month?"}).json()
+    assert reply["text"] == "500.00 EUR" and reply["sources"][0]["id"] == id_ and reply["warning"] is None
+    go.set()
+    assert wait(app)["a.txt"]["state"] == "done"

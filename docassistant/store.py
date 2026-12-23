@@ -24,6 +24,7 @@ class Entry:
     error: str = ""
     record: Record | None = None
     document: reading.Document | None = None  # without the single words, to save memory
+    quick: reading.Document | None = None  # the text while the AI still writes the summary
     progress: list[int] = field(default_factory=lambda: [0, 0])
 
 
@@ -121,6 +122,8 @@ class Store:
                     entry.progress = [done, count]
 
                 document = reading.read(entry.name, self.data(entry.id), progress)
+                if not any(p.source in ("ocr", "none") for p in document.pages):
+                    entry.quick = document  # its text is complete, so questions are possible while the AI writes the summary
                 record = extraction.extract(document, self.provider())
                 for page in document.pages:
                     page.words = []
@@ -134,6 +137,7 @@ class Store:
                 return
             entry.error, entry.state = error, "failed" if error else "done"
             entry.document, entry.record = (None, None) if error else (document, record)
+            entry.quick = None
             self._check()
 
     def read_again(self, entry: Entry) -> None:
@@ -164,6 +168,11 @@ class Store:
     def ready(self, ids: list[str] | None = None) -> list[Entry]:
         with self.lock:
             return [e for e in self.entries.values() if e.record and e.document and (not ids or e.id in ids)]
+
+    def readable(self, ids: list[str] | None = None) -> list[reading.Document]:
+        """The documents that can be asked. Their text is complete, but the summary may still be missing."""
+        with self.lock:
+            return [d for e in self.entries.values() if (not ids or e.id in ids) and (d := e.document if e.record else e.quick)]
 
     def provider(self) -> ai.Provider | None:
         provider = ai.connect() if self.use_ai else None

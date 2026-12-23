@@ -3,7 +3,9 @@ from __future__ import annotations
 
 import calendar
 import math
+import queue
 import re
+import threading
 import time
 from collections import Counter
 from datetime import date, timedelta
@@ -326,6 +328,7 @@ def _unexplained(question: str, reply: Reply) -> str:
     return ", ".join(s for s in short if s.lower() not in told)
 
 
+CHECK_PATIENCE = 2  # seconds until the first model compares as well
 UNCHECKED = "The second check did not answer in time. Compare important values with the page."
 
 
@@ -340,12 +343,27 @@ def _second_check(question: str, reply: Reply, documents: list[Document], helper
                 (quoted if (d.name, p.number) in wanted else others).append(f"<page document={d.name!r} number={p.number}>\n{p.text[:7000]}\n</page>")
     pages = ["Pages on which the answer is based:", *quoted, *(["Other pages, for comparison:", *others] if others else [])]
     notes = f"\nCalculated by the program: {', '.join(reply.calculated)}" if reply.calculated else ""
-    for helper in helpers:  # if the second model does not answer, the first one compares
+    prompt = "\n\n".join(pages) + f"\n\nToday is {date.today()}.{notes}\nQuestion: {question}\nAnswer to check: {reply.text}"
+    verdicts: queue.Queue = queue.Queue()
+
+    def compare(helper: Provider) -> None:
         try:
-            verdict = helper.ask(CHECK, "\n\n".join(pages) + f"\n\nToday is {date.today()}.{notes}\nQuestion: {question}\nAnswer to check: {reply.text}", Verdict)
-            return "" if verdict.agrees else verdict.problem.strip() or "it does not agree with the pages."
-        except AiError:
-            continue
+            verdicts.put(helper.ask(CHECK, prompt, Verdict))
+        except Exception:
+            verdicts.put(None)
+
+    started = 0
+    for number, helper in enumerate(helpers, 1):  # if the second model is slow or does not answer, the first one compares
+        threading.Thread(target=compare, args=(helper,), daemon=True).start()
+        started += 1
+        while started:
+            try:
+                verdict = verdicts.get(timeout=CHECK_PATIENCE if number < len(helpers) else None)
+            except queue.Empty:
+                break
+            started -= 1
+            if verdict:
+                return "" if verdict.agrees else verdict.problem.strip() or "it does not agree with the pages."
     reply.warning = " ".join(filter(None, [reply.warning, UNCHECKED]))
     return ""
 

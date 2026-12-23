@@ -101,6 +101,7 @@ addEventListener("hashchange", () => { route(); $("view").scrollTop = 0; });
 // --- list of documents
 const busy = (d) => d.state === "waiting" || d.state === "reading";
 const needsCheck = (d) => d.state === "failed" || d.status === "review";
+const askable = (d) => d.askable || d.state === "done"; // the text is there, the summary may follow
 const isReady = (d) => d.state === "done" && d.status === "accepted";
 let polling, lastList = "";
 
@@ -115,11 +116,13 @@ async function refresh() {
     const open = state.documents.find((d) => d.id === state.open);
     if (open && before && (busy(before) || busy(open))) { if (!busy(open)) state.data = null; await loadDocument(); }
   } catch (error) { if (error.message) say(error.message); }
-  if (state.documents.some(busy)) polling = setTimeout(refresh, 800);
+  if (!$("askView").hidden && $("scope").options.length !== state.documents.filter(askable).length + 1) drawScope();
+  if (state.documents.some(busy)) polling = setTimeout(refresh, 400);
 }
 
 function statusOf(d) {
   if (d.state === "waiting") return ["busy", "Waiting"];
+  if (d.state === "reading" && d.askable) return ["busy", "You can ask now"];
   if (d.state === "reading") return ["busy", state.ai && d.progress[1] && d.progress[0] >= d.progress[1] ? "The AI is reading it" : d.progress[1] > 1 ? `Reading page ${Math.min(d.progress[0] + 1, d.progress[1])} of ${d.progress[1]}` : "Reading ..."];
   if (d.state === "failed") return ["bad", "Could not be read"];
   return d.status === "review" ? ["warn", "Please check"] : ["good", "Ready"];
@@ -281,7 +284,7 @@ function drawData() {
   const d = state.data, listed = state.documents.find((x) => x.id === state.open), out = [];
   if (!d) {
     if (listed.state === "failed") out.push(el("div", { className: "note warn" }, el("b", { textContent: "This file could not be read" }), el("p", { textContent: listed.error })));
-    else out.push(el("div", { className: "reading" }, el("i", { className: "scan" }), el("b", { textContent: statusOf(listed)[1] }), el("p", { textContent: "The data appears here by itself. A scan takes a few seconds per page." })));
+    else out.push(el("div", { className: "reading" }, el("i", { className: "scan" }), el("b", { textContent: statusOf(listed)[1] }), el("p", { textContent: listed.askable ? "The text is read. The AI is writing the summary, which appears here by itself." : "The data appears here by itself. A scan takes a few seconds per page." })));
     return $("data").replaceChildren(...out);
   }
   if (d.issues.length) {
@@ -376,7 +379,7 @@ addEventListener("click", (e) => { const menu = document.querySelector(".menu");
 
 // --- conversation
 function drawScope(chosen = $("scope").value) {
-  const ready = state.documents.filter((d) => d.state === "done");
+  const ready = state.documents.filter(askable);
   $("scope").replaceChildren(el("option", { value: "", textContent: "all documents" }), ...ready.map((d) => el("option", { value: d.id, textContent: d.name })));
   $("scope").value = ready.some((d) => d.id === chosen) ? chosen : "";
   state.scope = $("scope").value;
@@ -490,7 +493,7 @@ $("askForm").onsubmit = attempt(async (event) => {
   const question = $("question").value.trim();
   if (!question) return $("question").focus();
   if (state.asking) return say(WAIT); // the text stays in the field
-  if (!state.documents.some((d) => d.state === "done")) { say(state.documents.some(busy) ? "Your document is still being read. Please wait a moment." : "Upload a document first."); return state.documents.length ? undefined : go("#/"); }
+  if (!state.documents.some(askable)) { say(state.documents.some(busy) ? "Your document is still being read. Please wait a moment." : "Upload a document first."); return state.documents.length ? undefined : go("#/"); }
   setQuestion("");
   await send(question);
 });

@@ -193,3 +193,16 @@ def test_the_program_decides_whether_a_date_is_over(fake_ai):
         step = {"start": d.text[11:21], "count": 14, "unit": "days", "answer_if_past": "Yes, since {date}.", "answer_if_not_past": "No, until {date}."}
         reply = chat.ask("Is it overdue?", [d], fake_ai({"found": True, "answer": "Yes {date}", "deadline": step, "quotes": [quote("payable in 14 days", 1, "i.txt")]}))
         assert reply.text.startswith(wanted) and reply.warning is None
+
+
+def test_a_slow_check_is_not_waited_for(contract, fake_ai, monkeypatch):
+    import time
+    monkeypatch.setattr(chat, "CHECK_PATIENCE", 0.1)
+
+    class Slow(fake_ai):
+        def ask(self, *a, **k):
+            time.sleep(1.5)
+            return super().ask(*a, **k)
+    ai = fake_ai({"found": True, "answer": "The rent is GBP 1,480.00.", "quotes": [quote("monthly rent is GBP 1,480.00")], "comparison": "rent", "agrees": True})
+    ai.helper, started = Slow({"comparison": "rent", "agrees": True}), time.monotonic()
+    assert chat.ask("How much is the rent?", [contract], ai).warning is None and time.monotonic() - started < 1

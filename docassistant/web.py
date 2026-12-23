@@ -148,7 +148,7 @@ def create_app(folder: Path | None = None, host: str = "", password: str = "") -
     def short(e: Entry) -> dict:
         r = e.record
         return {
-            "id": e.id, "name": e.name, "state": e.state, "error": e.error, "progress": e.progress if e.state == "reading" else [0, 0],
+            "id": e.id, "name": e.name, "state": e.state, "askable": bool(e.quick or e.record and e.document), "error": e.error, "progress": e.progress if e.state == "reading" else [0, 0],
             "status": r.status if r else None, "type": r.document_type if r else None, "supplier": r.supplier if r else None,
             "total": f"{r.total:,.2f}" if r and r.total is not None else None, "currency": r.currency if r else None,
             "pages": r.pages if r else 0, "kind": e.document.kind if e.document else None, "method": r.method if r else None,
@@ -384,7 +384,7 @@ def create_app(folder: Path | None = None, host: str = "", password: str = "") -
 
     @app.post("/api/chat")
     def ask(body: Question):
-        documents = [e.document for e in store().ready(body.documents)]
+        documents = store().readable(body.documents)
         if not documents:
             raise HTTPException(409, "Add a document first, and wait until it is read.")
         provider = store().provider()
@@ -405,9 +405,9 @@ def create_app(folder: Path | None = None, host: str = "", password: str = "") -
         finder.add(reply, question, documents)
         if reply.sources and len(documents) > 1:
             reply.without = [d.name for d in documents if d.name not in {s.document for s in reply.sources}]
-        ids = {e.name: e.id for e in store().ready()}
+        ids = {e.name: e.id for e in list(store().entries.values())}
         data = reply.model_dump()
-        waiting = sum(e.state in ("waiting", "reading") for e in list(store().entries.values()) if not body.documents or e.id in body.documents)
+        waiting = sum(e.state in ("waiting", "reading") and e.name not in {d.name for d in documents} for e in list(store().entries.values()) if not body.documents or e.id in body.documents)
         if waiting:
             note = f"{waiting} {'document is' if waiting == 1 else 'documents are'} still being read and could not be searched yet."
             data["warning"] = f"{data['warning']} {note}" if data["warning"] else note
