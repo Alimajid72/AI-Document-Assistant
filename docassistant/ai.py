@@ -33,13 +33,18 @@ class Gemini:
         from google.genai import errors, types
 
         parts: list = []
+        sound = any(isinstance(p, bytes) for p in pictures)
         for picture in pictures:
+            if isinstance(picture, bytes):  # a recording
+                parts.append(types.Part.from_bytes(data=picture, mime_type="audio/wav"))
+                continue
             buffer = io.BytesIO()
             picture.convert("RGB").save(buffer, "JPEG", quality=88)
             parts.append(types.Part.from_bytes(data=buffer.getvalue(), mime_type="image/jpeg"))
         parts.append(prompt)
         config = types.GenerateContentConfig(system_instruction=instructions, temperature=0,
-                                             response_mime_type="application/json", response_schema=schema)
+                                             response_mime_type="application/json", response_schema=schema,
+                                             max_output_tokens=2000 if sound else None)  # on an unclear recording the AI can repeat one word without end
         problem = AiError("The AI did not answer. Please try again.")
         for model in self._models:
             for attempt in range(2):
@@ -62,6 +67,8 @@ class Gemini:
                         problem = AiError("The AI service is busy. Please try again.")
                     time.sleep(1.5 * (attempt + 1))
                 except ValidationError:
+                    if sound:
+                        raise AiError("The words could not be understood. Speak closer to the microphone, or choose your language in the list.") from None
                     problem = AiError("The AI gave an answer that could not be used. Please try again.")
                 except httpx2.HTTPError:  # no internet, timeout
                     problem = AiError("The AI cannot be reached. Check the internet connection.")

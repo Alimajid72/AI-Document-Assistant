@@ -34,10 +34,23 @@ class AiTransaction(BaseModel):
     balance: str | None = None
 
 
+class AiPoint(BaseModel):
+    kind: Literal["important", "deadline", "duty", "risk"]
+    text: str = Field(description="One short sentence in plain English")
+    quote: str = Field(description="The words of the document that prove it, copied exactly")
+
+
+class AiCheck(BaseModel):
+    item: str = Field(description="Something that a document of this type usually contains, in English")
+    quote: str | None = Field(default=None, description="The words of the document that show it, copied exactly. Empty if the document does not contain it")
+
+
 class AiExtraction(BaseModel):
     document_type: DocumentType
     summary: str = Field(description="Two or three plain English sentences about the document")
     details: list[AiDetail] = Field(description="Every other fact: names, addresses, dates, amounts, terms, contacts")
+    key_points: list[AiPoint] = []
+    checklist: list[AiCheck] = []
     supplier: str | None = None
     invoice_number: str | None = None
     invoice_date: str | None = None
@@ -71,6 +84,18 @@ class VatLine(BaseModel):
     amount: Decimal
 
 
+class KeyPoint(BaseModel):
+    kind: Literal["important", "deadline", "duty", "risk"]
+    text: str
+    page: int
+
+
+class Check(BaseModel):
+    item: str
+    quote: str = ""  # empty: the document does not contain it
+    page: int | None = None
+
+
 class Record(BaseModel):
     file: str
     document_type: DocumentType = "other"
@@ -91,6 +116,8 @@ class Record(BaseModel):
     closing_balance: Decimal | None = None
     transactions: list[Transaction] = []
     details: list[AiDetail] = []
+    key_points: list[KeyPoint] = []
+    checklist: list[Check] = []
     source_pages: dict[str, int] = {}
     reading_problems: list[str] = []  # found while reading, stay until a person corrects the field
     problem_fields: dict[str, str] = {}  # field name -> problem, removed when that field is corrected

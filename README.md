@@ -1,16 +1,20 @@
 # AI Document Assistant
 
-Upload almost any document: PDF, Word, Excel, PowerPoint, CSV, text, a scan or a photo. You see the document on one side and its data on the other. You can ask about it by typing or by voice, discuss it with the AI, and save the results. Every browser tab gets its own private, empty workspace, which is deleted after the tab is closed. FastAPI backend, own web interface.
+Upload almost any document: PDF, Word, Excel, PowerPoint, CSV, text, a scan or a photo. You see the document on one side and its data on the other. You can ask about it by typing or by voice, discuss it with the AI, and save the results. Every opened page gets its own private, empty workspace, which is deleted as soon as the page is closed or refreshed. FastAPI backend, own web interface.
 
 ![The start page](docs/start.png)
+
+![A rental agreement next to its results: key points, and what is there and what is missing](docs/contract.png)
+
+![A search in all documents, with the document and the page of each place](docs/find.png)
 
 ![A rental agreement with a question, the answer with quotes, and advice marked as the view of the AI](docs/ask.png)
 
 ## How to use it
 
-1. **Upload** a file, or take a photo on the phone. One document opens by itself, several appear in the list.
-2. **See the data:** summary, names, dates, amounts and tables. Each value links to its page.
-3. **Ask and save:** open “Ask AI” next to the document, and save the data or the conversation.
+1. **Upload** any file at the top, or click a file type below. On the phone you can take a photo. One document opens by itself, several appear in the list.
+2. **See the data:** summary, key points, what is missing, names, dates, amounts and tables. Each value links to its page.
+3. **Ask and save:** open “Ask AI” next to the document, and save the result as Word, PDF or Excel. With several documents, “Where is it?” finds the document and the page.
 
 "Ready" means that no check found a problem. "Please check" names the value that you should compare with the page.
 
@@ -28,20 +32,22 @@ Old `.doc`, `.xls` and `.ppt` files, and files with a password, must be saved in
 ## What it does
 
 - **Finds the data:** supplier, invoice number, dates, net, VAT, total, line items, bank transactions, and with AI a summary and the other details of any document.
+- **Shows what is missing (with AI):** the AI lists what a document of this kind usually contains. What it found comes with the page, checked by the program. The rest is marked “Not found”. If the AI could not read the whole document, nothing is called missing.
+- **Finds where something stands:** search all documents at once for a word, a name, an amount or, with AI, a topic. The request and the documents can be in different languages. You get every document, page and passage, and one click opens the page.
 - **Checks instead of guessing:** sums, VAT, dates, duplicates, scan quality. A value that the AI gives but that is not on the page goes to review.
 - **Conversation (with AI):** ask in any language. Answers come with file, page and quote. The program checks that the quote is really there and does the arithmetic itself. Without AI, it shows the best matching passages.
 - **Advice (with AI):** ask for an explanation, an opinion or a solution, or disagree. The AI’s own view stands in a separate box, never mixed with what the document says.
 - **Background knowledge (optional):** if the answer is not in the document, the program can look on Wikipedia and shows the link and a checked quote. It is off until the owner enters a contact in `.env`, because Wikipedia asks for one. This is general information and may not fit your case.
-- **Voice in English and Urdu:** your words appear while you speak. Nothing is sent until you press Send. This uses the speech recognition of the browser (Chrome, Edge or Safari).
+- **Voice in more than 40 languages:** English comes first, then Urdu, Hindi, Arabic, Chinese, Spanish and others. The browser (Chrome, Edge or Safari) writes your words while you speak. With “Any language (automatic)”, the AI recognises the language and writes the words after you press Stop. No question is asked before you press Send. Tested with recorded English speech. Other languages depend on the browser or on Gemini.
 - **Tables:** totals, averages and ranges of Excel and CSV columns are calculated by the program, not by the AI.
 - **Works on phone, tablet and laptop**, in light and dark.
-- **Save the results:** one document or all as Excel, CSV or JSON, with your own column layout, and the conversation as text.
+- **Save the results:** a finished report as Word or PDF, also in Urdu and Hindi, or the data as Excel, CSV or JSON with your own column layout. The conversation can be saved as Word, PDF or text.
 - **Nothing stays:** see below.
 
 ## Private workspaces
 
-- Each tab has its own workspace with a secret name. Another tab or visitor cannot see it.
-- Refreshing the page keeps the work. After the tab is closed, everything is deleted within about 75 seconds.
+- Each opened page has its own workspace with a secret name. Another page or visitor cannot see it.
+- Closing or refreshing the page deletes everything at once. If documents are open, the browser asks first.
 - If the browser crashes or a phone stops the page, it is deleted after 15 minutes. A page that nobody uses is emptied after 60 minutes.
 - Results are kept in memory, and the files in a temporary folder that is emptied at every start and stop of the program.
 - “Delete everything” does it at once. So save what you need.
@@ -49,6 +55,8 @@ Old `.doc`, `.xls` and `.ppt` files, and files with a password, must be saved in
 ![A scanned invoice. One amount could not be proven on the page, so the program asks for a check](docs/review.png)
 
 ![All documents of one workspace](docs/documents.png)
+
+![Save as Word, PDF or Excel](docs/save.png)
 
 ![An Excel file with totals calculated by the program](docs/excel.png)
 
@@ -73,8 +81,8 @@ Whole folder at once, can be stopped and continued:
 ## Privacy
 
 - **AI off:** nothing leaves the computer.
-- **AI on:** document text, and pictures of scanned pages, go to Google Gemini. Use client documents only if the client agrees, and read Google's terms for your kind of key.
-- **Microphone:** the browser turns speech into text. Chrome and Edge send the sound to Google or Microsoft for this. The program itself stores no sound.
+- **AI on:** document text, and pictures of scanned pages, go to Google Gemini. With a free key, Google may use the content to improve its products and people may read it, so use invented or public documents only. With a paid key, Google says that it does not. Use client documents only if the client agrees. See [Google's terms](https://ai.google.dev/gemini-api/terms).
+- **Microphone:** the browser turns speech into text. Chrome and Edge send the sound to Google or Microsoft for this. With “Any language”, the recording goes to Google Gemini. The program itself stores no sound.
 - The key is stored only in `.env`, which Git ignores. Original files are never changed.
 - Documents and results are deleted as described under “Private workspaces”. The program cannot delete what Google received through the AI.
 - **Wikipedia, if switched on:** only general search words and your contact are sent. The AI is told to leave out private details, and the program blocks numbers, links and email addresses.
@@ -82,7 +90,9 @@ Whole folder at once, can be stopped and continued:
 
 ## Online, for visitors
 
-Set `APP_HOST` (for example `docs.example.com`) and run `python -m docassistant.web` behind HTTPS, as one process. Set `APP_PASSWORD` (at least 12 characters) only if visitors should sign in. The server needs Tesseract.
+Set `APP_HOST` (for example `docs.example.com`) and run `python -m docassistant.web` behind HTTPS, as one process. Set `APP_PASSWORD` (at least 12 characters) only if visitors should sign in. The server needs Tesseract, and on Linux the Noto fonts (`fonts-noto-core`) for the PDF report.
+
+Use a paid Gemini key for a public site and set `GEMINI_KEY_IS_PAID=yes`. Google's terms require one if people in the EU, Switzerland or the United Kingdom can use the site. Until then the start page tells visitors that the key is free and what that means.
 
 Every AI request uses the key of the owner, so there are limits: 40 AI requests for each workspace and 300 for each day (`AI_PER_VISIT`, `AI_PER_DAY`), and 20 files with 25 MB and 50 pages each. Visitors cannot change the key. This mode is tested on a computer, not yet on a hosting service.
 
@@ -110,7 +120,7 @@ file -> text from the PDF, or OCR -> rules and AI -> every value proven on the p
 
 | Folder | Content |
 |---|---|
-| `docassistant/` | reading, OCR, extraction, checks, conversation, export |
+| `docassistant/` | reading, OCR, extraction, checks, search, conversation, speech, export and reports |
 | `docassistant/web.py`, `store.py` | FastAPI server, and the temporary workspaces with a reading queue |
 | `docassistant/static/` | the interface: HTML, CSS and JavaScript, without a framework |
 | `samples/` | generator for invented documents with correct answers |
@@ -125,7 +135,8 @@ file -> text from the PDF, or OCR -> rules and AI -> every value proven on the p
 | **Rules first, then Gemini** | Fixed rules read common invoices without cost. The AI adds summaries, details of any document and answers. |
 | **Tesseract and OpenCV** | OpenCV straightens photos and scans, then Tesseract reads the text on the computer itself. |
 | **Checked quotes and Python Decimal** | A quote is shown only if it really stands in the file. Python adds the amounts exactly, because a language model can miscalculate. |
-| **Memory instead of a database** | Documents are private. Each tab has its own workspace, and nothing needs to stay after it is closed. |
+| **Memory instead of a database** | Documents are private. Each opened page has its own workspace, and nothing needs to stay after it is closed. |
+| **python-docx and fpdf2** | They write the Word and PDF reports on the computer itself, so no document goes to a conversion service. |
 | **HTML, CSS and JavaScript** | A small interface without a framework loads quickly and works on phone, tablet and laptop. |
 
 ## Limits

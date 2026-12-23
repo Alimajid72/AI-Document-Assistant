@@ -1,6 +1,7 @@
 "use strict";
 const $ = (id) => document.getElementById(id);
 const state = { documents: [], ai: false, hasKey: false, online: false, password: false, saving: null, open: null, data: null, page: 1, editing: false, filter: "all", asking: false, columns: {}, layouts: {} };
+const POINTS = { important: "Important", deadline: "Date", duty: "Duty", risk: "Take care" };
 const TYPES = { invoice: "Invoice", receipt: "Receipt", credit_note: "Credit note", bank_statement: "Bank statement", contract: "Contract", letter: "Letter", form: "Form", table: "Table", picture: "Picture", other: "Document" };
 
 // All text goes in as text, never as HTML, because documents can contain anything.
@@ -27,20 +28,17 @@ function say(text) {
   messageTimer = setTimeout(() => ($("message").textContent = ""), 6000);
 }
 
-// Every tab has its own workspace on the server. sessionStorage survives a refresh, but not closing the tab.
-const PAGE = Math.random().toString(36).slice(2) + Date.now().toString(36);
-let beginning = null;
+// Every opened page has its own workspace on the server. Its name is only in the memory of this page, so a refresh starts empty.
+let own = null, beginning = null;
 function workspace() {
-  const kept = sessionStorage.getItem("workspace");
-  if (kept) return kept;
-  beginning ??= api("/workspace", { method: "POST" })
-    .then((made) => { sessionStorage.setItem("workspace", made.workspace); return made.workspace; })
-    .finally(() => (beginning = null));
+  if (own) return own;
+  beginning ??= api("/workspace", { method: "POST" }).then((made) => (own = made.workspace)).finally(() => (beginning = null));
   return beginning;
 }
+function forgetAll() { own = null; state.documents = []; }
 
 async function api(path, options = {}) {
-  const headers = { "X-App": "docassistant", "X-Page": PAGE };
+  const headers = { "X-App": "docassistant" };
   if (!["/workspace", "/login", "/logout"].includes(path) || options.method === "DELETE") headers["X-Workspace"] = await workspace();
   if (options.json) { headers["Content-Type"] = "application/json"; options.body = JSON.stringify(options.json); }
   let response;
@@ -52,9 +50,9 @@ async function api(path, options = {}) {
   if (!response.ok) {
     const problem = await response.json().catch(() => ({}));
     if (response.status === 410 && !options.again) { // it was deleted. Go on with a new one
-      if (sessionStorage.getItem("workspace") === headers["X-Workspace"]) {
-        sessionStorage.removeItem("workspace");
-        say("Your earlier documents were deleted, because the page was closed or not used for a while. You can start again.");
+      if (own === headers["X-Workspace"]) {
+        own = null;
+        say("Your earlier documents were deleted, because the page was not used for a while. You can start again.");
         if (path !== "/state") setTimeout(() => refresh().then(route));
       }
       return api(path, { ...options, again: true });
@@ -102,7 +100,7 @@ async function refresh() {
   try {
     const now = await api("/state");
     const before = state.documents.find((d) => d.id === state.open);
-    Object.assign(state, { documents: now.documents, ai: now.ai, hasKey: now.has_key, online: now.online, password: now.password, maxMb: now.max_mb, web: now.web, webReady: now.web_ready });
+    Object.assign(state, { documents: now.documents, ai: now.ai, hasKey: now.has_key, online: now.online, password: now.password, maxMb: now.max_mb, paid: now.paid, web: now.web, webReady: now.web_ready });
     const text = JSON.stringify(now);
     if (text !== lastList) { lastList = text; drawList(); drawAi(); }
     const open = state.documents.find((d) => d.id === state.open);
@@ -190,7 +188,8 @@ const upload = attempt(async (files) => {
   else if (added.length) go("#/");
 });
 for (const [button, input] of [["add", "files"], ["photo", "camera"]]) $(button).onclick = () => $(input).click();
-for (const id of ["files", "camera"]) $(id).onchange = () => { const files = [...$(id).files]; $(id).value = ""; upload(files); };
+for (const button of document.querySelectorAll("[data-accept]")) button.onclick = () => { $("typed").accept = button.dataset.accept; $("typed").click(); };
+for (const id of ["files", "typed", "camera"]) $(id).onchange = () => { const files = [...$(id).files]; $(id).value = ""; upload(files); };
 $("samples").onclick = attempt(async () => { await api("/samples", { method: "POST" }); await refresh(); say("Invented sample documents were added. Click one to open it."); });
 
 // --- one document
@@ -273,7 +272,17 @@ function drawData() {
     ok.onclick = attempt(async () => { state.data = await api(`/documents/${d.id}/confirm`, { method: "POST", json: { on: true } }); await refresh(); drawData(); });
     out.push(el("div", { className: "note warn" }, el("b", { textContent: "Please compare this with the page" }), el("ul", {}, ...d.issues.map((i) => el("li", { textContent: i }))), ok));
   } else out.push(el("div", { className: "note good", textContent: d.confirmed ? "Ready. You confirmed it." : d.fields.length || d.balances ? "Ready. All automatic checks passed." : "Ready. The document was read." }));
+  out.push(el("ul", { className: "chips" }, ...[TYPES[d.type], `${d.pages} ${d.pages === 1 ? "page" : "pages"}`, `${d.words.toLocaleString("en")} words`, d.scanned ? "Scan or photo" : ""].filter(Boolean).map((t) => el("li", { textContent: t }))));
   if (d.summary) out.push(part("Summary", el("p", { textContent: d.summary })));
+  if (d.key_points.length) out.push(part("Key points", el("ul", { className: "points" }, ...d.key_points.map((k) =>
+    el("li", { className: k.kind }, el("b", { textContent: POINTS[k.kind] }), el("span", { textContent: k.text }), pageButton(k.page))))));
+  if (d.checklist.length) {
+    const there = d.checklist.filter((c) => c.quote), missing = d.checklist.filter((c) => !c.quote);
+    out.push(part("What is there and what is missing",
+      el("ul", { className: "checks" }, ...missing.map((c) => el("li", { className: "no" }, icon("warn"), el("span", {}, el("b", { textContent: c.item }), "Not found in this document"))),
+        ...there.map((c) => el("li", {}, icon("ok"), el("span", { dir: "auto" }, el("b", { textContent: c.item }), c.quote), pageButton(c.page)))),
+      el("small", { textContent: "The AI decides what is usual for this kind of document. Not everything that is missing is a mistake." })));
+  }
   if (d.fields.length) out.push(state.editing ? editForm(d) : mainData(d));
   if (d.kind === "table") {
     const lines = d.text.filter((p) => !p.tables.length).flatMap((p) => p.text.split("\n").map((l) => l.split(/: (.*)/s))).filter((l) => l[1]);
@@ -288,7 +297,7 @@ function drawData() {
   if (d.method === "rules" && !state.ai) {
     const on = el("button", { textContent: "Connect the AI" });
     on.onclick = openAi;
-    out.push(el("div", { className: "note info" }, el("p", { textContent: "With AI you also get a summary and every other detail of this document." }), on));
+    out.push(el("div", { className: "note info" }, el("p", { textContent: "With AI you also get a summary, the key points, and what is missing in this document." }), on));
   }
   const text = d.text.map((p) => p.text).join("\n\n");
   const copy = el("button", {}, icon("copy"), "Copy the text");
@@ -339,6 +348,7 @@ $("removeThis").onclick = attempt(async () => {
   if (!confirm(`Remove ${$("docName").textContent} and its data from the program? Your own file is not deleted.`)) return;
   await api("/documents/" + state.open, { method: "DELETE" });
   say("Removed.");
+  clearFound();
   await refresh();
   go("#/");
 });
@@ -402,6 +412,7 @@ async function drawTalk() {
 }
 $("askForm").onsubmit = attempt(async (event) => {
   event.preventDefault();
+  await finishRecording();
   stopListening();
   const question = $("question").value.trim();
   if (!question || state.asking) return;
@@ -421,14 +432,21 @@ $("askForm").onsubmit = attempt(async (event) => {
   }
 });
 $("question").onkeydown = (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); $("askForm").requestSubmit(); } };
-$("saveTalk").onclick = attempt(async () => {
+async function talkAsText() {
   const talk = await api("/chat?document=" + (state.open || ""));
   const text = talk.map(({ question, reply }) => [`Question: ${question}`, `Answer: ${reply.text}`,
     ...reply.sources.map((s) => `Source: ${s.document}, page ${s.page}: "${s.text}"`), reply.warning ? `Note: ${reply.warning}` : "",
     reply.web ? [`From Wikipedia: ${reply.web.text}`, ...reply.web.sources.map((s) => `Source: ${s.title}, ${s.url}`)].join("\r\n") : "",
     reply.advice ? `The AI's own view, not from the document: ${reply.advice}` : ""].filter(Boolean).join("\r\n")).join("\r\n\r\n");
   keep(new Blob(["\ufeff" + text], { type: "text/plain" }), `Questions and answers ${new Date().toLocaleDateString("sv")}.txt`);
-});
+}
+$("saveTalk").onclick = () => {
+  state.saving = state.open;
+  $("exportDialog").className = "talk";
+  $("exportTitle").textContent = "Save this conversation";
+  $("exportNote").textContent = "The file goes to your Downloads folder.";
+  $("exportDialog").showModal();
+};
 $("forget").onclick = attempt(async () => { if (!confirm("Delete this conversation?")) return; await api("/chat?document=" + (state.open || ""), { method: "DELETE" }); await drawTalk(); });
 
 // The question field grows with its text.
@@ -441,39 +459,96 @@ function setQuestion(text) {
 }
 $("question").oninput = () => { stopListening(); setQuestion($("question").value); };
 
-// --- microphone. The browser writes the words while the person speaks. Nothing is sent before Send is pressed.
-const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-const QUIET = 20000; // stop by itself after this time without a word
-const mic = { on: false, engine: null, before: "", lastWord: 0 };
-function drawMic() {
-  $("mic").setAttribute("aria-pressed", mic.on);
-  $("micText").textContent = mic.on ? "Stop" : "Speak";
-  $("listening").hidden = !mic.on;
+// --- find something in all documents
+$("findForm").onsubmit = attempt(async (event) => {
+  event.preventDefault();
+  await finishRecording();
+  stopListening();
+  const text = $("find").value.trim(), box = $("found");
+  if (!text) return;
+  box.hidden = false;
+  box.replaceChildren(el("p", { className: "thinking", textContent: "Searching all documents ..." }));
+  try { drawFound(await api("/find", { method: "POST", json: { text } }), text); } catch (error) { box.hidden = true; throw error; }
+});
+function drawFound(found, text) {
+  const names = [...new Set(found.places.map((p) => p.document))], close = el("button", { type: "button", className: "link", textContent: "Close the search" });
+  close.onclick = clearFound;
+  $("found").replaceChildren(
+    el("p", { className: "count" }, el("b", { textContent: names.length ? `Found in ${names.length} of ${found.documents} documents` : `“${text}” was not found in your documents` }), close),
+    ...names.map((name) => el("section", {}, el("h3", { textContent: name }), ...found.places.filter((p) => p.document === name).map((p) => {
+      const button = el("button", { type: "button", className: "place" }, el("b", { textContent: `Page ${p.page}` }),
+        el("span", { dir: "auto" }, p.why ? el("strong", { textContent: p.why }) : "", `“${p.text}”`, p.count > 1 ? el("small", { textContent: ` ${p.count} times on this page` }) : ""), el("span", { className: "open", textContent: "Open ›" }));
+      button.onclick = () => go(`#/document/${p.id}/${p.page}`);
+      return button;
+    }))),
+    names.length && found.without.length ? el("small", { textContent: `Not in: ${found.without.join(", ")}` }) : "",
+    found.warning ? el("p", { className: "hint", textContent: found.warning }) : "");
 }
-function stopListening() {
+function clearFound() { $("found").hidden = true; $("found").replaceChildren(); $("find").value = ""; }
+
+// --- microphone. With a chosen language the browser writes the words while the person speaks.
+// With "Any language" the page records, and the AI writes the words after Stop. Nothing is asked before Send is pressed.
+const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+const QUIET = 20000, LONGEST = 60000; // stop by itself after this time without a word, or of recording
+const MICS = {
+  mic: { field: "question", note: "listening", button: "Send", write: setQuestion },
+  findMic: { field: "find", note: "findHears", button: "Find", write: (text) => ($("find").value = text) },
+};
+const mic = { on: null, engine: null, recorder: null, before: "", lastWord: 0 };
+const MAIN = "en-US en-GB ur-PK hi-IN ar-SA zh-CN es-ES fr-FR de-DE ru-RU pt-BR tr-TR".split(" "); // the big international languages first
+const MORE = "bn-BD cs-CZ da-DK nl-NL fil-PH fi-FI el-GR gu-IN he-IL hu-HU id-ID it-IT ja-JP kn-IN ko-KR ms-MY ml-IN mr-IN ne-NP nb-NO fa-IR pl-PL pa-Guru-IN ro-RO sk-SK sw-KE sv-SE ta-IN te-IN th-TH uk-UA vi-VN".split(" ");
+const voices = document.querySelectorAll(".voice");
+function drawVoices() {
+  const label = (code) => {
+    const name = (locale) => new Intl.DisplayNames([locale], { type: "language" }).of(code.startsWith("en") ? code : code.split("-")[0]);
+    const own = name(code), english = name("en");
+    return own === english ? own : `${english} · ${own}`;
+  };
+  const options = (codes) => codes.map((value) => el("option", { value, textContent: label(value) })), saved = localStorage.getItem("voice");
+  for (const list of voices) {
+    const any = el("option", { value: "any", textContent: "Any language (automatic)" }), first = Recognition ? options(MAIN) : [];
+    list.append(...first.slice(0, 1), any, ...first.slice(1), Recognition ? el("optgroup", { label: "More languages" }, ...options(MORE)) : "");
+    list.value = Recognition ? "en-US" : "any";
+    if ([...list.options].some((o) => o.value === saved)) list.value = saved;
+    list.onchange = () => { localStorage.setItem("voice", list.value); voices.forEach((v) => (v.value = list.value)); stopListening(); };
+  }
+}
+drawVoices();
+function drawMic(working = "") {
+  for (const [id, m] of Object.entries(MICS)) {
+    const on = mic.on === id;
+    $(id).setAttribute("aria-pressed", on && !working);
+    $(id).disabled = Boolean(working);
+    $(id).lastElementChild.textContent = on && !working ? "Stop" : "Speak";
+    $(m.note).hidden = !on;
+    $(m.note).replaceChildren(el("i", { className: "dot" }), working || (mic.recorder ? "Recording. Speak in any language, then press Stop. Your words appear after that." : `Listening. Speak now, your words appear in the field. Press ${m.button} when you are done.`));
+  }
+}
+function stopListening() { // drops what is still being heard
   if (!mic.on) return;
-  mic.on = false;
-  mic.engine.onresult = null; // late words must not come back into the empty field
-  mic.engine.abort();
+  mic.on = null;
+  if (mic.engine) { mic.engine.onresult = null; mic.engine.abort(); mic.engine = null; } // late words must not come back into the empty field
+  if (mic.recorder) { mic.recorder.onstop = null; mic.recorder.stop(); release(); }
   drawMic();
 }
+function release() { clearTimeout(mic.timer); mic.recorder?.stream.getTracks().forEach((t) => t.stop()); mic.recorder = null; }
+const fill = (text) => MICS[mic.on].write([mic.before, text].filter(Boolean).join(" "));
 function listen() {
   const engine = (mic.engine = new Recognition());
-  engine.lang = $("voice").value;
+  engine.lang = voices[0].value;
   engine.interimResults = true;
-  mic.before = $("question").value.trim();
+  mic.before = $(MICS[mic.on].field).value.trim();
   engine.onresult = (event) => {
     mic.lastWord = Date.now();
-    const words = [...event.results].map((r) => r[0].transcript.trim()).join(" ").trim();
-    setQuestion([mic.before, words].filter(Boolean).join(" "));
+    fill([...event.results].map((r) => r[0].transcript.trim()).join(" ").trim());
   };
   engine.onerror = ({ error }) => {
     if (error === "no-speech" || error === "aborted") return;
     stopListening();
-    say(error === "not-allowed" || error === "service-not-allowed" ? "The browser does not allow the microphone. Allow it next to the address, then try again."
+    say(error === "not-allowed" || error === "service-not-allowed" ? NOT_ALLOWED
       : error === "audio-capture" ? "No microphone was found."
-      : error === "language-not-supported" ? "This browser cannot write this language. Try Chrome or Edge."
-      : "Speech could not be turned into text. Check the internet, or type the question.");
+      : error === "language-not-supported" ? "This browser cannot write this language. Choose “Any language (automatic)”."
+      : "Speech could not be turned into text. Choose “Any language (automatic)”, or type.");
   };
   // The engine ends after every pause. It starts again until the person presses Stop or Send.
   engine.onend = () => {
@@ -483,14 +558,56 @@ function listen() {
   };
   engine.start();
 }
-$("mic").onclick = () => {
-  if (mic.on) return stopListening();
-  if (!Recognition) return say("This browser cannot turn speech into text. Use Chrome, Edge or Safari, or type the question.");
-  Object.assign(mic, { on: true, lastWord: Date.now() });
-  try { listen(); drawMic(); } catch { mic.on = false; say("The microphone could not be started. Try again."); }
-};
-$("voice").value = localStorage.getItem("voice") === "ur-PK" ? "ur-PK" : "en-US";
-$("voice").onchange = () => { localStorage.setItem("voice", $("voice").value); stopListening(); };
+const NOT_ALLOWED = "The browser does not allow the microphone. Allow it next to the address, then try again.";
+async function record(id) {
+  if (!state.ai) throw new Error("“Any language” needs the AI. Switch it on in Settings, or choose your language in the list.");
+  let stream;
+  try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch (error) { throw new Error(error.name === "NotFoundError" ? "No microphone was found." : NOT_ALLOWED); }
+  const parts = [], recorder = new MediaRecorder(stream);
+  Object.assign(mic, { on: id, recorder, before: $(MICS[id].field).value.trim() });
+  recorder.ondataavailable = (e) => parts.push(e.data);
+  mic.written = new Promise((done) => {
+    recorder.onstop = attempt(async () => {
+      release();
+      drawMic("Writing down your words ...");
+      try {
+        const answer = await api("/speech", { method: "POST", body: await asWav(new Blob(parts)) });
+        if (mic.on === id) { if (answer.text) fill(answer.text); else say("No speech was heard. Try again, closer to the microphone."); }
+      } finally { mic.on = null; drawMic(); done(); }
+    });
+  });
+  mic.timer = setTimeout(finishRecording, LONGEST);
+  recorder.start();
+  drawMic();
+}
+async function finishRecording() {
+  if (!mic.recorder) return;
+  mic.recorder.stop();
+  await mic.written;
+}
+async function asWav(blob) { // 16 kHz, one channel: small, and every AI service can read it
+  const heard = await new OfflineAudioContext(1, 1, 16000).decodeAudioData(await blob.arrayBuffer());
+  const context = new OfflineAudioContext(1, Math.ceil(heard.duration * 16000), 16000), source = context.createBufferSource();
+  source.buffer = heard;
+  source.connect(context.destination);
+  source.start();
+  const sound = (await context.startRendering()).getChannelData(0), view = new DataView(new ArrayBuffer(44 + sound.length * 2));
+  const word = (at, text) => [...text].forEach((c, i) => view.setUint8(at + i, c.charCodeAt(0)));
+  word(0, "RIFF"); view.setUint32(4, 36 + sound.length * 2, true); word(8, "WAVEfmt "); view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true);
+  view.setUint32(24, 16000, true); view.setUint32(28, 32000, true); view.setUint16(32, 2, true); view.setUint16(34, 16, true); word(36, "data"); view.setUint32(40, sound.length * 2, true);
+  sound.forEach((v, i) => view.setInt16(44 + i * 2, Math.max(-1, Math.min(1, v)) * 32767, true));
+  return new Blob([view], { type: "audio/wav" });
+}
+for (const id of Object.keys(MICS)) {
+  $(id).onclick = attempt(async () => {
+    if (mic.on === id) return mic.recorder ? finishRecording() : stopListening();
+    stopListening();
+    if (voices[0].value === "any") return record(id);
+    Object.assign(mic, { on: id, lastWord: Date.now() });
+    try { listen(); drawMic(); } catch { mic.on = null; drawMic(); say("The microphone could not be started. Try again."); }
+  });
+}
+$("find").oninput = stopListening;
 addEventListener("hashchange", stopListening);
 
 // --- sign in, only when the program runs online
@@ -519,10 +636,11 @@ function drawAi() {
   $("logout").hidden = !state.password;
   $("keyForm").hidden = state.online;
   $("limit").textContent = `Up to ${state.maxMb} MB each.`;
-  $("keepAi").textContent = state.ai ? " To read them, the AI sends their content to Google Gemini. You can switch that off in Settings." : "";
+  $("keepTitle").textContent = state.ai ? "You decide about the AI" : "The AI is off";
+  $("keepAi").textContent = state.ai ? `It sends the content to Google Gemini.${state.paid ? "" : " With the free key used here, Google may use it to improve its products."} For confidential files, switch the AI off in Settings before you upload.` : "The content of your files is not sent to anyone.";
   $("aiHint").textContent = !state.hasKey && state.online ? "Not available at the moment." : !state.hasKey ? "Possible after you saved a key. Until then nothing is sent to an AI."
     : state.ai ? "The content of your documents is sent to Google Gemini." : "Nothing is sent to an AI.";
-  $("helpFiles").textContent = `${state.online ? "On the server of this program, in a space that only this tab can open." : "Only on this computer, in a space that only this tab can open."} They are deleted about a minute after you close the tab, or after an hour without use. If the browser crashes or your phone stops the page, they are deleted after 15 minutes. If the AI is on, the content is also sent to Google Gemini.`;
+  $("helpFiles").textContent = `${state.online ? "On the server of this program, in a space that only this tab can open." : "Only on this computer, in a space that only this tab can open."} They are deleted as soon as you close or refresh the page, or after an hour without use. If the browser crashes or your phone stops the page, they are deleted after 15 minutes. If the AI is on, the content is also sent to Google Gemini, and this program cannot delete it there.${state.paid ? "" : " With a free key, Google may use the content to improve its products, and people may read it."}`;
 }
 const openAi = () => { $("keyError").textContent = ""; $("aiDialog").showModal(); };
 $("aiButton").onclick = $("aiOffButton").onclick = openAi;
@@ -559,13 +677,16 @@ function drawLayouts(chosen = "") {
 $("exportButton").onclick = attempt(() => openSave(null));
 async function openSave(one) { // one document, or null for all
   state.saving = one;
+  $("exportDialog").className = "";
+  $("withTalk").parentElement.hidden = !(await api("/chat?document=" + (one || ""))).length;
+  $("withText").checked = false;
   const { columns, saved } = await api("/layouts");
   Object.assign(state, { columns, layouts: saved });
   drawColumns();
   drawLayouts();
   const chosen = state.documents.filter((d) => d.state === "done" && (!one || d.id === one)), waiting = chosen.filter((d) => d.status === "review").length;
-  $("exportTitle").textContent = one ? `Save the data of ${chosen[0].name}` : "Save the data of all documents";
-  $("exportNote").textContent = !waiting ? "The file goes to your Downloads folder." : one ? "This document should still be checked. It is orange in the Excel file."
+  $("exportTitle").textContent = one ? `Save the results of ${chosen[0].name}` : "Save the results of all documents";
+  $("exportNote").textContent = !waiting ? "The file goes to your Downloads folder." : one ? "This document should still be checked. The file says what to compare."
     : `${waiting} of ${chosen.length} documents should still be checked. They are orange in the Excel file.`;
   $("exportDialog").showModal();
 }
@@ -580,8 +701,14 @@ $("saveLayout").onclick = attempt(async () => {
 });
 for (const button of document.querySelectorAll("[data-kind]")) {
   button.onclick = attempt(async () => {
-    const one = state.documents.find((d) => d.id === state.saving), name = one ? stem(one.name) : `Documents ${new Date().toLocaleDateString("sv")}`;
-    await save(`/export/${button.dataset.kind}?document=${one?.id || ""}&layout=${encodeURIComponent($("layout").value)}`, `${name}.${button.dataset.kind}`);
+    const kind = button.dataset.kind, talk = $("exportDialog").className === "talk", day = new Date().toLocaleDateString("sv");
+    const one = state.documents.find((d) => d.id === state.saving), name = talk ? `Questions and answers ${day}` : one ? `${stem(one.name)} report` : `Documents ${day}`;
+    if (kind === "txt") await talkAsText();
+    else {
+      const wanted = new URLSearchParams({ document: one?.id || "", layout: $("layout").value, results: !talk, talk: talk || ($("withTalk").checked && !$("withTalk").parentElement.hidden), text: $("withText").checked });
+      say("Making the file ...");
+      await save(`/export/${kind}?${wanted}`, `${name}.${kind}`);
+    }
     $("exportDialog").close();
   });
 }
@@ -601,25 +728,22 @@ addEventListener("dragleave", (e) => { if (hasFiles(e) && --inside <= 0) { insid
 addEventListener("dragover", (e) => hasFiles(e) && e.preventDefault());
 addEventListener("drop", (e) => { if (hasFiles(e)) { e.preventDefault(); inside = 0; $("dropHere").hidden = true; upload([...e.dataTransfer.files]); } });
 
-// --- closing the tab deletes its workspace. After a refresh, the new page comes back in time and keeps it.
-addEventListener("pagehide", () => {
-  const kept = sessionStorage.getItem("workspace");
-  if (kept) fetch("/api/leave", { method: "POST", keepalive: true, headers: { "X-App": "docassistant", "X-Workspace": kept, "X-Page": PAGE } }).catch(() => {});
-});
-addEventListener("pageshow", (e) => { if (e.persisted) refresh().then(route); });
+// --- closing or refreshing the page deletes its workspace at once
+const tell = (path) => own && fetch("/api/" + path, { method: "POST", keepalive: true, headers: { "X-App": "docassistant", "X-Workspace": own } }).catch(() => {});
+addEventListener("beforeunload", (e) => { if (state.documents.length) e.preventDefault(); }); // the browser asks first
+addEventListener("pagehide", () => { tell("leave"); forgetAll(); });
+addEventListener("pageshow", (e) => { if (e.persisted) location.reload(); });
 let used = false; // while somebody works in the page, the workspace stays
 for (const kind of ["pointerdown", "keydown", "wheel"]) addEventListener(kind, () => (used = true), { passive: true });
-setInterval(() => { // tells the server that this tab still exists
-  const kept = sessionStorage.getItem("workspace");
-  if (kept) fetch("/api/alive", { method: "POST", headers: { "X-App": "docassistant", "X-Workspace": kept, "X-Page": PAGE } }).catch(() => {});
-}, 30 * 1000);
+setInterval(() => tell("alive"), 30 * 1000); // tells the server that this page still exists
 setInterval(() => { if (used) { used = false; refresh(); } }, 4 * 60 * 1000);
 $("fresh").onclick = attempt(async () => {
   if (!confirm("Delete all documents, data and questions of this tab now? Files that you saved stay.")) return;
   await api("/workspace", { method: "DELETE" });
-  sessionStorage.removeItem("workspace");
+  forgetAll();
   history.replaceState(null, "", "/");
   location.reload();
 });
 
+history.replaceState(null, "", location.pathname); // a new page starts empty at the beginning
 refresh().then(route);

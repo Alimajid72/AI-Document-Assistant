@@ -100,6 +100,10 @@ def to_excel(records: list[Record], documents: list[Document] = (), columns: lis
     _sheet(book, "Details", ["File", "Type", "Detail", "Value", "Page"],
            [[r.file, r.document_type, "Summary", r.summary, None] for r in records if r.summary]
            + [[r.file, r.document_type, d.name, d.value, d.page] for r in records for d in r.details])
+    points = [[r.file, k.kind, k.text, k.page] for r in records for k in r.key_points]
+    points += [[r.file, "contained" if c.quote else "not found", f"{c.item}: {c.quote}" if c.quote else c.item, c.page] for r in records for c in r.checklist]
+    if points:
+        _sheet(book, "Key points", ["File", "Kind", "Point", "Page"], points)
     tables = [[d.name, p.number, *row] for d in documents for p in d.pages for t in p.tables for row in t]
     if tables:
         width = max(map(len, tables))

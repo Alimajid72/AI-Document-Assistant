@@ -16,9 +16,9 @@ def client(folder):
     return TestClient(web.create_app(folder), base_url="http://127.0.0.1:8620", headers=SAFE)
 
 
-def begin(c, page="page-1"):
+def begin(c):
     """Headers of a new visitor."""
-    return {"X-Workspace": c.post("/api/workspace").json()["workspace"], "X-Page": page}
+    return {"X-Workspace": c.post("/api/workspace").json()["workspace"]}
 
 
 @pytest.fixture(autouse=True)
@@ -92,25 +92,14 @@ def test_visitors_do_not_see_each_other(tmp_path, invoice):
             assert c.get("/api/state", headers=wrong).status_code == 410
 
 
-def test_closing_deletes_but_refreshing_does_not(tmp_path, invoice, monkeypatch):
-    clock = [1000.0]
-    monkeypatch.setattr(store.time, "monotonic", lambda: clock[0])
+def test_closing_or_refreshing_deletes_at_once(tmp_path):
     with client(tmp_path) as c:
-        spaces, a = c.app.state.workspaces, begin(c, "first")
-        c.post("/api/documents", files={"files": ("a.pdf", b"text of a file")}, headers=a)
-        new_page = a | {"X-Page": "second"}
-        assert c.get("/api/state", headers=new_page).status_code == 200  # refresh: the new page can be faster than the old one
+        a, b = begin(c), begin(c)
+        for h in (a, b):
+            c.post("/api/documents", files={"files": ("a.txt", b"text of a file")}, headers=h)
         c.post("/api/leave", headers=a)
-        clock[0] += spaces.GRACE + 1
-        spaces.sweep()
-        assert len(c.get("/api/state", headers=new_page).json()["documents"]) == 1
-        c.post("/api/leave", headers=new_page)
-        clock[0] += spaces.GRACE - 1
-        spaces.sweep()
-        assert spaces.open
-        clock[0] += 2
-        spaces.sweep()
-        assert c.get("/api/state", headers=a).status_code == 410 and not list(tmp_path.iterdir())
+        assert c.get("/api/state", headers=a).status_code == 410
+        assert len(c.get("/api/state", headers=b).json()["documents"]) == 1 and len(list(tmp_path.iterdir())) == 1  # the other visitor keeps the own files
 
 
 def test_unused_and_deleted_workspaces(tmp_path, monkeypatch):
@@ -373,3 +362,30 @@ def test_too_many_visitors(tmp_path, monkeypatch):
     monkeypatch.setattr(store.Workspaces, "MOST", 2)
     with client(tmp_path) as c:
         assert [c.post("/api/workspace").status_code for _ in range(3)] == [200, 200, 503]
+
+
+def test_save_as_word_and_pdf(app):
+    id_ = add(app, "a.txt", b"The monthly rent is GBP 1,480.00")
+    wait(app)
+    for kind, start in (("docx", b"PK"), ("pdf", b"%PDF")):
+        for options in ("", f"?document={id_}&text=true&talk=true"):
+            answer = app.get(f"/api/export/{kind}{options}")
+            assert answer.status_code == 200 and answer.content.startswith(start)
+
+
+def test_a_free_key_is_said_openly(app, monkeypatch):
+    assert app.get("/api/state").json()["paid"] is False  # unless the owner says that the key is paid
+    monkeypatch.setenv("GEMINI_KEY_IS_PAID", "yes")
+    assert app.get("/api/state").json()["paid"] is True
+
+
+def test_find_names_document_and_page(app, tmp_path):
+    assert app.post("/api/find", json={"text": "rent"}).status_code == 409
+    id_ = add(app, "contract.pdf", text_pdf(CONTRACT))
+    add(app, "b.txt", b"Nothing about it here")
+    wait(app)
+    found = app.post("/api/find", json={"text": "waste is collected"}).json()
+    assert [(p["id"], p["document"], p["page"]) for p in found["places"]] == [(id_, "contract.pdf", 3)] and found["without"] == ["b.txt"]
+    assert app.post("/api/speech", content=b"x").status_code == 409  # no AI
+    other = begin(app)
+    assert app.post("/api/find", json={"text": "rent"}, headers=other).status_code == 409  # another visitor finds nothing

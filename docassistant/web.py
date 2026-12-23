@@ -31,7 +31,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import ai, chat, checks, export, lookup, settings
+from . import ai, chat, checks, export, finder, lookup, report, settings, speech
 from .models import MONEY_TYPES
 from .numbers import parse_amount, parse_date
 from .store import Entry, Store, Workspaces
@@ -57,6 +57,10 @@ class Fields(BaseModel):
 class Question(BaseModel):
     question: str = Field(min_length=1, max_length=4000)
     documents: list[str] = []
+
+
+class Search(BaseModel):
+    text: str = Field(min_length=1, max_length=500)
 
 
 class Key(BaseModel):
@@ -130,7 +134,7 @@ def create_app(folder: Path | None = None, host: str = "", password: str = "") -
                 if "transfer-encoding" in request.headers or (size and (not size.isdigit() or int(size) > (max_mb + 1) * 1024 * 1024)):
                     return JSONResponse({"detail": f"The file is larger than {max_mb} MB."}, 413)
             if path not in ("/api/workspace", "/api/leave", "/api/alive"):
-                found = app.state.workspaces.get(request.headers.get("x-workspace", ""), request.headers.get("x-page", "")[:40])
+                found = app.state.workspaces.get(request.headers.get("x-workspace", ""))
                 if not found:
                     return JSONResponse({"detail": "This workspace was closed."}, 410)
                 current.set(found)
@@ -163,6 +167,8 @@ def create_app(folder: Path | None = None, host: str = "", password: str = "") -
             "transactions": [[show(t.date), t.description, show(t.amount), show(t.balance)] for t in r.transactions],
             "balances": [show(r.opening_balance), show(r.closing_balance)] if r.document_type == "bank_statement" else None,
             "details": [d.model_dump() for d in r.details],
+            "key_points": [k.model_dump() for k in r.key_points], "checklist": [c.model_dump() for c in r.checklist],
+            "words": sum(len(p.text.split()) for p in e.document.pages),
             "text": [{"page": p.number, "text": p.text, "source": p.source, "confidence": round(p.confidence), "tables": p.tables if e.document.kind in ("text", "table") else []} for p in e.document.pages],
         }
 
@@ -206,7 +212,8 @@ def create_app(folder: Path | None = None, host: str = "", password: str = "") -
 
     @app.post("/api/leave")
     def leave(request: Request):
-        app.state.workspaces.leave(request.headers.get("x-workspace", ""), request.headers.get("x-page", "")[:40])
+        """The page was closed or refreshed: everything is deleted at once."""
+        app.state.workspaces.delete(request.headers.get("x-workspace", ""))
         return {"ok": True}
 
     @app.post("/api/alive")
@@ -220,7 +227,7 @@ def create_app(folder: Path | None = None, host: str = "", password: str = "") -
         key = bool(settings.get("GEMINI_API_KEY"))
         with store().lock:  # never show a result before its checks are done
             documents = [short(e) for e in store().entries.values()]
-        return {"online": bool(host), "password": bool(host and password), "max_mb": max_mb, "has_key": key, "ai": key and store().use_ai, "web": store().use_web, "web_ready": bool(lookup.contact()), "documents": documents}
+        return {"online": bool(host), "password": bool(host and password), "max_mb": max_mb, "has_key": key, "ai": key and store().use_ai, "paid": settings.get("GEMINI_KEY_IS_PAID") == "yes", "web": store().use_web, "web_ready": bool(lookup.contact()), "documents": documents}
 
     @app.post("/api/key")
     def save_key(body: Key):
@@ -342,6 +349,35 @@ def create_app(folder: Path | None = None, host: str = "", password: str = "") -
         store().remove(entry(id_).id)
         return {"ok": True}
 
+    # --- find something in all documents
+
+    @app.post("/api/find")
+    def find(body: Search):
+        ready = store().ready()
+        if not ready or not body.text.strip():
+            raise HTTPException(409, "Add a document first, and wait until it is read.")
+        found = finder.find(body.text, [e.document for e in ready], store().provider()).model_dump()
+        ids = {e.name: e.id for e in ready}
+        for place in found["places"]:
+            place["id"] = ids[place["document"]]
+        return found | {"documents": len(ready)}
+
+    @app.post("/api/speech")
+    async def spoken(request: Request):
+        provider, data = store().provider(), bytearray()
+        if not provider:
+            raise HTTPException(409, "This needs the AI. Switch it on in Settings, or choose your language in the list.")
+        async for part in request.stream():
+            data += part
+            if len(data) > speech.MOST_BYTES:
+                raise HTTPException(413, "The recording is too long. Speak for up to one minute.")
+        try:
+            return {"text": await run_in_threadpool(speech.write_down, bytes(data), provider)}
+        except ValueError as error:
+            raise HTTPException(422, str(error)) from None
+        except ai.AiError as error:
+            raise HTTPException(502, str(error)) from None
+
     # --- conversation
 
     def about(documents: list[str]) -> list[dict]:
@@ -394,18 +430,21 @@ def create_app(folder: Path | None = None, host: str = "", password: str = "") -
         return {"ok": True}
 
     @app.get("/api/export/{kind}")
-    def download(kind: str, layout: str = "", document: str = ""):
+    def download(kind: str, layout: str = "", document: str = "", results: bool = True, talk: bool = False, text: bool = False):
         ready = store().ready([document] if document else None)
-        if not ready:
+        if not ready and (results or not talk or kind not in ("docx", "pdf")):
             raise HTTPException(409, "There is nothing to export yet.")
         chosen = store().layouts.get(layout, {})
         with store().lock:
             records = [e.record.model_copy(deep=True, update={"file": e.name}) for e in ready]
             failed = {e.name: e.error for e in store().entries.values() if e.state == "failed" and not document}
         columns, names = chosen.get("columns"), chosen.get("names")
-        file_name = f"{Path(ready[0].name).stem if document else f'Documents {date.today()}'}.{kind}"
+        file_name = f"{Path(ready[0].name).stem if document and ready else f'Documents {date.today()}'}.{kind}"
         if kind == "xlsx":
             data, mime = export.to_excel(records, [e.document for e in ready], columns, names, failed), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        elif kind in ("docx", "pdf"):
+            parts = report.build(records, [e.document for e in ready], about([document] if document else []) if talk else [], text, results)
+            data, mime = (report.to_word(parts), "application/vnd.openxmlformats-officedocument.wordprocessingml.document") if kind == "docx" else (report.to_pdf(parts), "application/pdf")
         elif kind == "csv":
             data, mime = export.to_csv(records, columns, names), "text/csv; charset=utf-8"
         elif kind == "json":

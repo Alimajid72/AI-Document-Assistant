@@ -163,13 +163,11 @@ class Store:
 class Workspace:
     store: Store
     seen: float
-    pages: set[str] = field(default_factory=set)  # browser pages that are open. After a refresh it is a new one
     heard: float = 0.0
 
 
 class Workspaces:
-    GRACE = 60  # seconds. A refreshed page comes back within this time
-    SILENT = 15 * 60  # an open page gives a sign every 30 seconds. Without one, the browser crashed or the phone stopped it
+    SILENT = 15 * 60  # seconds. An open page gives a sign every 30 seconds. Without one, the browser crashed or the phone stopped it
     IDLE = 60 * 60  # a page that was left open without being used
     MOST = 200
 
@@ -193,21 +191,13 @@ class Workspaces:
             self.open[name] = Workspace(store, time.monotonic())
             return name
 
-    def get(self, name: str, page: str) -> Store | None:
+    def get(self, name: str) -> Store | None:
         with self.lock:
             found = self.open.get(name)
             if not found:
                 return None
             found.seen = time.monotonic()
-            if page and len(found.pages) < 50:
-                found.pages.add(page)
             return found.store
-
-    def leave(self, name: str, page: str) -> None:
-        with self.lock:
-            if name in self.open:
-                self.open[name].pages.discard(page)
-                self.open[name].seen = time.monotonic()
 
     def alive(self, name: str) -> bool:
         """The page is still open. This does not count as using it."""
@@ -225,7 +215,7 @@ class Workspaces:
     def sweep(self) -> None:
         now = time.monotonic()
         with self.lock:
-            old = [n for n, w in self.open.items() if now - w.seen > (self.IDLE if w.pages else self.GRACE) or now - max(w.seen, w.heard) > self.SILENT]
+            old = [n for n, w in self.open.items() if now - w.seen > self.IDLE or now - max(w.seen, w.heard) > self.SILENT]
         for name in old:
             self.delete(name)
 
