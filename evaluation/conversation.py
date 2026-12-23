@@ -8,6 +8,7 @@ import re
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
+from datetime import date, timedelta
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -42,7 +43,9 @@ Versicherungsbeginn 15.03.2026
 Selbstbeteiligung 150,00 EUR je Schadenfall
 Kündigungsfrist drei Monate zum Ende des Versicherungsjahres"""]
 PAUSE = 7  # seconds between two questions: the free limit is 15 requests in one minute, and a question can need two
-PAPERS = {"certificate.pdf": CERTIFICATE, "conditions.pdf": CONDITIONS, "haftpflicht.pdf": LIABILITY}
+DAY = date.today() - timedelta(days=13)  # payable tomorrow, so not overdue
+INVOICE = [f"Example Ltd\nInvoice date {DAY:%d.%m.%Y}\nTotal 250.00 EUR\nPayable within 14 days without deduction."]
+PAPERS = {"invoice.pdf": INVOICE, "certificate.pdf": CERTIFICATE, "conditions.pdf": CONDITIONS, "haftpflicht.pdf": LIABILITY}
 
 # question, what the reply must contain (all), what it must not contain, page that must be quoted, earlier question
 SCRIPT = r"[\u0600-\u06ff\u0900-\u097f]"  # Roman Urdu must be answered in Latin letters
@@ -67,6 +70,8 @@ CASES = [
     ("mujhe meri health insurance ki tafseel batao", ["Comfort", r"68[.,]50", r"31\W+(?:08|August)\W+2027"], [SCRIPT, "Calculated"], ("certificate.pdf", 1), None),
     ("is my laptop insured against theft?", [r"not|no "], [r"^yes"], None, None),
     ("Wie hoch ist der Selbstbehalt?", [r"25[.,]00", r"150[.,]00"], [], ("conditions.pdf", 2), None),
+    ("Is my invoice overdue today?", [r"not|no\b", str((DAY + timedelta(days=14)).year)], [r"^yes", r"is overdue"], ("invoice.pdf", 1), None),
+    ("Combien coûte mon assurance santé par mois ?", [r"68[.,]50", r"é"], [], ("certificate.pdf", 1), None),
     ("How much do I pay for one year of health insurance?", [r"822[.,]00"], [], ("certificate.pdf", 1), None),
 ]
 

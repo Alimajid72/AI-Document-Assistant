@@ -34,6 +34,8 @@ class Deadline(BaseModel):
     start: str = Field(description="The date from which it is counted, exactly as written in the documents, or the word today")
     count: int = Field(description="How many, such as 14. Negative if it is counted backwards")
     unit: Literal["days", "weeks", "months", "years"]
+    answer_if_past: str = Field(default="", description="Only if the user asks whether something is over, overdue, still valid or still possible: the complete answer in case {date} is before today")
+    answer_if_not_past: str = Field(default="", description="The same question: the complete answer in case {date} is today or later")
 
 
 class ChatAnswer(BaseModel):
@@ -126,7 +128,7 @@ If the user names only a word, a name or a subject, or asks where something stan
 If the user asks for details, give all of them, as a list with one line for each.
 The user talks with you over many questions. "It", "there" or "page 1" means what the last answers were about. If it could still mean several documents, answer for each of them. Earlier answers are no proof: look into the documents again.
 Never add amounts of different currencies. Never add, subtract, multiply or average amounts yourself. Put all needed values into calculation and write {{result}} in the answer. For an amount that is paid several times, repeat the value, such as a monthly fee twelve times for one year.
-Never count dates yourself, and never put dates into calculation. If a date must be counted, fill deadline and write {{date}} in the answer. Compare it with today, which is given to you, if the user asks whether something is over, still valid or due.
+Never count dates yourself, and never put dates into calculation. If a date must be counted, fill deadline and write {{date}} in the answer. If the user asks whether something is over, overdue, still valid or still possible, fill answer_if_past and answer_if_not_past, both with {{date}}: the program knows the counted date and shows the right one. If the date itself stands in the documents, compare it with today yourself.
 A page marked "calculated by the program" holds correct totals of a whole table. Use and quote it for such questions.
 
 If the user asks why, how you know, or does not understand: explain step by step. Say in answer which passages lead to it, and in general what the terms mean and why such a rule is usual.
@@ -357,8 +359,8 @@ def ask(question: str, documents: list[Document], provider: Provider, history: l
     prompt = f"{context}\n\n<earlier_conversation>\n{talk}\n</earlier_conversation>\n\nToday is {date.today():%A}, {date.today()}.\nQuestion: {question}"
     if hint:
         prompt += f"\n({hint})"
-    if not re.search(r"[^\W\d_\u0000-\u024f]", question):  # Roman Urdu is easily answered in another script
-        prompt += "\n(The question is written with Latin letters. Write language, answer, general, advice and next with Latin letters too, unless it asks for another script.)"
+    if not re.search(r"[^\W\d_a-zA-Z]", question):  # Roman Urdu is easily answered in another script
+        prompt += "\n(If the question is Urdu, Hindi or Arabic typed with Latin letters, write language, answer, general, advice and next with Latin letters too, unless it asks for another script. Every other language is written correctly, with all its accents.)"
     helper = getattr(provider, "helper", None)
 
     def checked(answer: ChatAnswer) -> tuple[Reply, str]:
@@ -407,8 +409,9 @@ def _reply(question: str, answer: ChatAnswer, documents: list[Document], everyth
         if problem:
             return Reply(text=problem, found=False, advice=_advice(answer)), problem
         shown = f"{day.day} {day:%B %Y}"
+        text = (answer.deadline.answer_if_past if day < date.today() else answer.deadline.answer_if_not_past).strip() or text
         text = text.replace("{date}", shown) if "{date}" in text else f"{text}\n\nCounted date: {shown}"
-        calculated.append(shown)
+        calculated.append(f"{shown}, which is {'before today' if day < date.today() else 'today' if day == date.today() else 'after today, so it has not passed yet'}")
     if answer.calculation:
         result, problem = calculate(answer.calculation, documents)
         if problem:

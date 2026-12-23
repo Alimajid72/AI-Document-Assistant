@@ -117,7 +117,7 @@ def test_each_document_gets_its_own_paragraph():
     assert chat._apart("a.txt: 5.00 EUR. b.txt: See a.txt, page 1. Fine.", [a, b]) == "a.txt: 5.00 EUR.\n\nb.txt: See a.txt, page 1. Fine."
 
 
-@pytest.mark.parametrize("question, latin", [("Kab shuru hogi?", True), ("Wie hoch ist die Kündigungsfrist?", True), ("کب شروع ہوگی؟", False), ("कब शुरू होगी?", False)])
+@pytest.mark.parametrize("question, latin", [("Kab shuru hogi?", True), ("Wie hoch ist die Kündigungsfrist?", False), ("کب شروع ہوگی؟", False), ("कब शुरू होगी?", False)])
 def test_the_answer_keeps_the_alphabet(question, latin, contract, fake_ai):
     ai = fake_ai({"found": False, "answer": "No."})
     chat.ask(question, [contract], ai)
@@ -184,3 +184,12 @@ def test_every_short_form_is_explained(contract, fake_ai):
     ai = fake_ai({"found": True, "answer": "The rent.", "quotes": [quote("monthly rent is GBP 1,480.00")]})
     chat.ask("How much is the rent for P&C?", [contract], ai)
     assert len(ai.calls) == 1
+
+
+def test_the_program_decides_whether_a_date_is_over(fake_ai):
+    from datetime import date, timedelta
+    for age, wanted in ((13, "No, until"), (14, "No, until"), (15, "Yes, since")):
+        d = reading.read("i.txt", f"Invoice of {date.today() - timedelta(days=age):%d.%m.%Y}, payable in 14 days".encode())
+        step = {"start": d.text[11:21], "count": 14, "unit": "days", "answer_if_past": "Yes, since {date}.", "answer_if_not_past": "No, until {date}."}
+        reply = chat.ask("Is it overdue?", [d], fake_ai({"found": True, "answer": "Yes {date}", "deadline": step, "quotes": [quote("payable in 14 days", 1, "i.txt")]}))
+        assert reply.text.startswith(wanted) and reply.warning is None
