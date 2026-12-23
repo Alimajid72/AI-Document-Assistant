@@ -2,7 +2,9 @@
 from __future__ import annotations
 
 import io
+import re
 import time
+from functools import lru_cache
 from typing import Protocol, TypeVar
 
 import httpx2  # the network library of google-genai
@@ -28,6 +30,7 @@ class Gemini:
 
         self._client = genai.Client(api_key=key, http_options={"timeout": 120_000})
         self._models = [m for m in models if m]
+        self._rests: dict[str, float] = {}  # a model whose limit is used up is not asked again before this time
 
     def ask(self, instructions, prompt, schema, pictures=()):
         from google.genai import errors, types
@@ -44,9 +47,13 @@ class Gemini:
         parts.append(prompt)
         config = types.GenerateContentConfig(system_instruction=instructions, temperature=0,
                                              response_mime_type="application/json", response_schema=schema,
-                                             max_output_tokens=2000 if sound else None)  # on an unclear recording the AI can repeat one word without end
+                                             max_output_tokens=2000 if sound else None,
+                                             http_options=types.HttpOptions(timeout=120_000 if pictures else 25_000))  # a question must not hang; on an unclear recording the AI can repeat one word without end
         problem = AiError("The AI did not answer. Please try again.")
-        for model in self._models:
+        ready = [m for m in self._models if self._rests.get(m, 0) <= time.time()]
+        if not ready:
+            raise self._used_up()
+        for model in ready:
             for attempt in range(2):
                 try:
                     reply = self._client.models.generate_content(model=model, contents=parts, config=config)
@@ -55,9 +62,10 @@ class Gemini:
                     if error.code in (401, 403) or "API key" in str(error):
                         raise AiError("The AI key is not valid. Check GEMINI_API_KEY in the .env file.") from None
                     if error.code == 429:
-                        problem = AiError("The AI limit is used up for the moment. Wait a little and try again.")
-                        if model != self._models[-1]:
-                            break  # the other model has its own limit
+                        delay = re.search(r"retryDelay\W+(\d+)", str(error))
+                        self._rests[model] = time.time() + (int(delay[1]) + 1 if delay else 20)
+                        problem = self._used_up()
+                        break  # the other model has its own limit
                     elif error.code == 404:
                         problem = AiError(f"The AI model {model} is not available. Check GEMINI_MODEL in the .env file.")
                         break
@@ -75,10 +83,23 @@ class Gemini:
                     time.sleep(1)
         raise problem
 
+    def _used_up(self) -> AiError:
+        wait = min(self._rests.values()) - time.time()
+        if wait < 90:
+            return AiError(f"Too many questions at once for the AI. Please try again in {max(1, round(wait))} seconds.")
+        when = f"{wait / 3600:.0f} hours" if wait > 5400 else f"{wait / 60:.0f} minutes"
+        return AiError(f"The AI limit for today is used up. It is available again in about {when}. Until then you can switch the AI off in Settings and search for words.")
+
+
+@lru_cache(maxsize=8)
+def _gemini(key: str, models: tuple[str, ...]) -> Gemini:
+    """One connection for all questions. It stays open, which saves time, and it remembers used up limits."""
+    return Gemini(key, list(models))
+
 
 def connect() -> Provider | None:
     """Return the AI, or None when no key has been entered."""
     key = settings.get("GEMINI_API_KEY")
     if not key:
         return None
-    return Gemini(key, [settings.get("GEMINI_MODEL", "gemini-3.5-flash-lite"), settings.get("GEMINI_BACKUP_MODEL")])
+    return _gemini(key, (settings.get("GEMINI_MODEL", "gemini-3.5-flash-lite"), settings.get("GEMINI_BACKUP_MODEL")))

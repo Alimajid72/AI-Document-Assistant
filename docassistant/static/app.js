@@ -401,14 +401,14 @@ function drawTurn(question, reply, id) {
       box.append(all);
     }
     if (reply.without.length) box.append(el("p", { className: "without", textContent: reply.without.length <= 2 ? `Nothing quoted from: ${reply.without.join(", ")}` : `Nothing quoted from ${reply.without.length} other documents` }));
-    if (reply.warning) box.append(el("div", { className: "hint", textContent: reply.warning }));
+    if (reply.warning) box.append(el("div", { className: "note info answerNote" }, icon("help"), el("span", { textContent: reply.warning })));
     if (reply.web) {
       box.append(el("div", { className: "advice web" }, el("b", {}, icon("globe"), "From Wikipedia, not from the document"), el("div", { dir: "auto", textContent: reply.web.text }),
         ...reply.web.sources.filter((s) => s.url.startsWith("https://en.wikipedia.org/")).map((s) => el("p", {},
           el("a", { href: s.url, target: "_blank", rel: "noopener noreferrer", textContent: s.title }), ` “${s.text}”`)),
         reply.web.sources.length ? el("p", { className: "hint", textContent: "General information. It may not fit your case. Text from Wikipedia, licence CC BY-SA 4.0." }) : ""));
     }
-    if (reply.advice) box.append(el("div", { className: "advice" }, el("b", {}, icon("spark"), "The AI’s own view, not from the document"), el("div", { dir: "auto", textContent: reply.advice })));
+    if (reply.advice) box.append(el("div", { className: "advice" }, el("b", {}, icon("spark"), "Explained by the AI, not from your documents"), el("div", { dir: "auto", textContent: reply.advice })));
   }
   $("talk").append(box);
   if (reply) box.append(answerTools({ question, reply, id }));
@@ -484,7 +484,7 @@ $("question").onkeydown = (e) => { if (e.key === "Enter" && !e.shiftKey && !e.is
 const asText = (talk) => talk.map(({ question, reply }) => [`Question: ${question}`, `Answer: ${reply.text}`,
     ...reply.sources.map((s) => `Source: ${s.document}, page ${s.page}: "${s.text}"`), reply.warning ? `Note: ${reply.warning}` : "",
     reply.web ? [`From Wikipedia: ${reply.web.text}`, ...reply.web.sources.map((s) => `Source: ${s.title}, ${s.url}`)].join("\r\n") : "",
-    reply.advice ? `The AI's own view, not from the document: ${reply.advice}` : ""].filter(Boolean).join("\r\n")).join("\r\n\r\n");
+    reply.advice ? `Explained by the AI, not from your documents: ${reply.advice}` : ""].filter(Boolean).join("\r\n")).join("\r\n\r\n");
 async function talkAsText() {
   const text = asText((await api("/chat?document=" + (state.open || ""))).filter((t) => !state.turn || t.id === state.turn));
   keep(new Blob(["\ufeff" + text], { type: "text/plain" }), `Questions and answers ${new Date().toLocaleDateString("sv")}.txt`);

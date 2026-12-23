@@ -115,3 +115,10 @@ def test_no_internet(contract, fake_ai, monkeypatch):
 def test_each_document_gets_its_own_paragraph():
     a, b = reading.read("a.txt", b"One"), reading.read("b.txt", b"Two")
     assert chat._apart("a.txt: 5.00 EUR. b.txt: See a.txt, page 1. Fine.", [a, b]) == "a.txt: 5.00 EUR.\n\nb.txt: See a.txt, page 1. Fine."
+
+
+@pytest.mark.parametrize("question, latin", [("Kab shuru hogi?", True), ("Wie hoch ist die Kündigungsfrist?", True), ("کب شروع ہوگی؟", False), ("कब शुरू होगी?", False)])
+def test_the_answer_keeps_the_alphabet(question, latin, contract, fake_ai):
+    ai = fake_ai({"found": False, "answer": "No."})
+    chat.ask(question, [contract], ai)
+    assert ("Latin letters too" in ai.calls[0][1]) is latin

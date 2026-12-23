@@ -367,3 +367,5 @@ dialog details > * { margin-top: 11px; }
 .scan::after { content: ""; position: absolute; left: 0; right: 0; top: 45%; height: 3px; background: var(--brand); box-shadow: 0 0 14px 5px color-mix(in srgb, var(--brand) 55%, transparent); animation: scan 1.3s ease-in-out infinite alternate; }
 @media (prefers-reduced-motion: reduce) { .scan::after { animation: none; } }
 td.date { white-space: nowrap; }
+.answerNote { display: flex; gap: 9px; margin-top: 12px; padding: 9px 13px; font-size: 14.5px; color: var(--quiet); }
+.answerNote .i { width: 18px; height: 18px; flex: none; margin-top: 2px; }

@@ -32,3 +32,22 @@ def test_a_recording_without_clear_words_ends_at_once():
     with pytest.raises(ai.AiError, match="could not be understood"):
         gemini.ask("", "", speech.Heard, [b"sound"])
     assert calls == [2000]
+
+
+def test_a_used_up_model_rests(monkeypatch):
+    from types import SimpleNamespace
+
+    from google.genai import errors
+    gemini, asked = ai.Gemini("x" * 20, ["one", "two"]), []
+
+    def answer(model, **_):
+        asked.append(model)
+        if model == "one" or len(asked) > 3:
+            raise errors.ClientError(429, {"error": {"message": "limit", "details": [{"retryDelay": "20939s"}]}})
+        return SimpleNamespace(text='{"found": true, "answer": "Yes"}')
+    gemini._client = SimpleNamespace(models=SimpleNamespace(generate_content=answer))
+    assert [gemini.ask("", "", ChatAnswer).answer for _ in range(2)] == ["Yes", "Yes"] and asked == ["one", "two", "two"]
+    for _ in range(2):
+        with pytest.raises(ai.AiError, match="about 6 hours"):
+            gemini.ask("", "", ChatAnswer)
+    assert len(asked) == 4
