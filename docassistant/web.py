@@ -2,9 +2,10 @@
 
     python -m docassistant.web
 
-Normally it answers only on this computer. It can also run online for one owner:
-APP_HOST is then the public address (docs.example.com) and APP_PASSWORD the password.
-An online server must be behind HTTPS, which hosting services provide.
+Normally it answers only on this computer. It can also run online: APP_HOST is then the
+public address (docs.example.com). Every open page gets its own empty workspace, which is deleted
+when the page is closed. With APP_PASSWORD, only people who know the password can use it.
+An online server must be behind HTTPS, which hosting services provide, and run as one process.
 """
 from __future__ import annotations
 
@@ -18,6 +19,7 @@ import threading
 import time
 import webbrowser
 from contextlib import asynccontextmanager
+from contextvars import ContextVar
 from datetime import date
 from decimal import Decimal
 from pathlib import Path
@@ -29,10 +31,10 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import ai, chat, checks, export, settings
+from . import ai, chat, checks, export, lookup, settings
 from .models import MONEY_TYPES
 from .numbers import parse_amount, parse_date
-from .store import Entry, Store
+from .store import Entry, Store, Workspaces
 
 HOST, PORT = "127.0.0.1", 8620
 PAGES = Path(__file__).resolve().parent / "static"
@@ -75,21 +77,24 @@ class Layout(BaseModel):
 
 
 def create_app(folder: Path | None = None, host: str = "", password: str = "") -> FastAPI:
-    """Without a host it is private to this computer. With a host, everything needs the password."""
-    if host and len(password) < 12:
-        raise ValueError("Online use needs an APP_PASSWORD with at least 12 characters.")
-    allowed, wrong_tries = {host} if host else LOCAL, []
+    """Without a host it answers only on this computer. With a host it is online, where limits protect the owner."""
+    if password and len(password) < 12:
+        raise ValueError("APP_PASSWORD needs at least 12 characters.")
+    allowed, wrong_tries, secret = {host} if host else LOCAL, [], secrets.token_hex(32)
+    current: ContextVar[Store] = ContextVar("workspace")
+    max_mb = settings.ONLINE_FILE_MB if host else settings.MAX_FILE_MB
 
     @asynccontextmanager
     async def life(app: FastAPI):
-        app.state.store = Store(folder or settings.ROOT / "data")
+        online = {"ai_per_visit": settings.number("AI_PER_VISIT", 40), "ai_per_day": settings.number("AI_PER_DAY", 300)} if host else {}
+        app.state.workspaces = Workspaces(folder or settings.ROOT / "data" / "open", **online)
         yield
-        app.state.store.close()
+        app.state.workspaces.close()
 
     app = FastAPI(title="AI Document Assistant", docs_url=None, redoc_url=None, lifespan=life)
 
     def store() -> Store:
-        return app.state.store
+        return current.get()
 
     def entry(id_: str, ready: bool = False) -> Entry:
         found = store().entries.get(id_)
@@ -100,10 +105,6 @@ def create_app(folder: Path | None = None, host: str = "", password: str = "") -
         return found
 
     def sign(until: str) -> str:
-        secret = store().option("session_secret", "")
-        if not secret:
-            secret = secrets.token_hex(32)
-            store().set_option("session_secret", secret)
         return hmac.new(f"{secret}{password}".encode(), until.encode(), hashlib.sha256).hexdigest()
 
     def signed_in(request: Request) -> bool:
@@ -120,20 +121,31 @@ def create_app(folder: Path | None = None, host: str = "", password: str = "") -
             (origin and urlsplit(origin).netloc != request.headers.get("host")) or request.headers.get("x-app") != "docassistant"
         ):
             return JSONResponse({"detail": "Not allowed."}, 403)
-        if host and request.url.path.startswith("/api/") and request.url.path != "/api/login" and not signed_in(request):
-            return JSONResponse({"detail": "Sign in first."}, 401)
+        path = request.url.path
+        if path.startswith("/api/") and path not in ("/api/login", "/api/logout"):
+            if host and password and not signed_in(request):
+                return JSONResponse({"detail": "Sign in first."}, 401)
+            if host and request.method == "POST":  # refuse a huge file before it is received
+                size = request.headers.get("content-length", "")
+                if "transfer-encoding" in request.headers or (size and (not size.isdigit() or int(size) > (max_mb + 1) * 1024 * 1024)):
+                    return JSONResponse({"detail": f"The file is larger than {max_mb} MB."}, 413)
+            if path not in ("/api/workspace", "/api/leave", "/api/alive"):
+                found = app.state.workspaces.get(request.headers.get("x-workspace", ""), request.headers.get("x-page", "")[:40])
+                if not found:
+                    return JSONResponse({"detail": "This workspace was closed."}, 410)
+                current.set(found)
         response = await call_next(request)
         response.headers.update(SAFE_HEADERS)
         return response
 
     @app.exception_handler(Exception)
     async def unexpected(_: Request, __: Exception):
-        return JSONResponse({"detail": "Something went wrong in the program. Your documents are safe."}, 500)
+        return JSONResponse({"detail": "Something went wrong in the program. Please try again."}, 500)
 
     def short(e: Entry) -> dict:
         r = e.record
         return {
-            "id": e.id, "name": e.name, "added": e.added, "state": e.state, "error": e.error, "progress": e.progress if e.state == "reading" else [0, 0],
+            "id": e.id, "name": e.name, "state": e.state, "error": e.error, "progress": e.progress if e.state == "reading" else [0, 0],
             "status": r.status if r else None, "type": r.document_type if r else None, "supplier": r.supplier if r else None,
             "total": f"{r.total:,.2f}" if r and r.total is not None else None, "currency": r.currency if r else None,
             "pages": r.pages if r else 0, "kind": e.document.kind if e.document else None, "method": r.method if r else None,
@@ -158,8 +170,8 @@ def create_app(folder: Path | None = None, host: str = "", password: str = "") -
 
     @app.post("/api/login")
     def login(body: Password):
-        if not host:
-            raise HTTPException(404, "Not needed on this computer.")
+        if not (host and password):
+            raise HTTPException(404, "Not needed here.")
         now = time.time()
         wrong_tries[:] = [t for t in wrong_tries if t > now - WRONG_TIME]
         if len(wrong_tries) >= MAX_WRONG:
@@ -178,6 +190,29 @@ def create_app(folder: Path | None = None, host: str = "", password: str = "") -
         reply.delete_cookie(COOKIE, path="/", secure=True, httponly=True, samesite="strict")
         return reply
 
+    # --- workspace: one for each open page
+
+    @app.post("/api/workspace")
+    def begin():
+        name = app.state.workspaces.new()
+        if not name:
+            raise HTTPException(503, "Too many people are using the program right now. Please try again in a few minutes.")
+        return {"workspace": name}
+
+    @app.delete("/api/workspace")
+    def end(request: Request):
+        app.state.workspaces.delete(request.headers.get("x-workspace", ""))
+        return {"ok": True}
+
+    @app.post("/api/leave")
+    def leave(request: Request):
+        app.state.workspaces.leave(request.headers.get("x-workspace", ""), request.headers.get("x-page", "")[:40])
+        return {"ok": True}
+
+    @app.post("/api/alive")
+    def alive(request: Request):
+        return {"open": app.state.workspaces.alive(request.headers.get("x-workspace", ""))}
+
     # --- state and AI
 
     @app.get("/api/state")
@@ -185,32 +220,45 @@ def create_app(folder: Path | None = None, host: str = "", password: str = "") -
         key = bool(settings.get("GEMINI_API_KEY"))
         with store().lock:  # never show a result before its checks are done
             documents = [short(e) for e in store().entries.values()]
-        return {"online": bool(host), "has_key": key, "ai": key and store().option("use_ai", True), "documents": documents}
+        return {"online": bool(host), "password": bool(host and password), "max_mb": max_mb, "has_key": key, "ai": key and store().use_ai, "web": store().use_web, "web_ready": bool(lookup.contact()), "documents": documents}
 
     @app.post("/api/key")
     def save_key(body: Key):
+        if host:  # visitors must not change the key of the owner
+            raise HTTPException(403, "The key can only be changed on the server.")
         file = settings.ENV_FILE
         lines = file.read_text(encoding="utf8").splitlines() if file.exists() else []
         lines = [x for x in lines if not x.startswith("GEMINI_API_KEY=")] + [f"GEMINI_API_KEY={body.key}"]
         file.write_text("\n".join(lines) + "\n", encoding="utf8")
-        store().set_option("use_ai", True)
+        store().use_ai = True
         return {"ok": True}
 
     @app.post("/api/ai")
     def switch_ai(body: Switch):
-        store().set_option("use_ai", body.on)
+        store().use_ai = body.on
+        return {"ok": True}
+
+    @app.post("/api/background")
+    def switch_web(body: Switch):
+        store().use_web = body.on
         return {"ok": True}
 
     # --- documents
 
+    def check_room(count: int, size: int) -> None:
+        entries = list(store().entries.values())
+        if host and (len(entries) + count > settings.ONLINE_FILES or sum(e.size for e in entries) + size > settings.ONLINE_TOTAL_MB * 1024 * 1024):
+            raise HTTPException(413, f"There is room for {settings.ONLINE_FILES} documents and {settings.ONLINE_TOTAL_MB} MB. Remove some documents first.")
+
     @app.post("/api/documents")
     async def upload(files: list[UploadFile]):
-        added, limit = [], settings.MAX_FILE_MB * 1024 * 1024
+        added, limit = [], (settings.ONLINE_FILE_MB if host else settings.MAX_FILE_MB) * 1024 * 1024
         for file in files:
             data = await file.read(limit + 1)
             name = re.sub(r'[\x00-\x1f<>:"/\\|?*]', "_", (file.filename or "document").replace("\\", "/").split("/")[-1])[:150] or "document"
             if len(data) > limit:
-                raise HTTPException(413, f"{name} is larger than {settings.MAX_FILE_MB} MB.")
+                raise HTTPException(413, f"{name} is larger than {limit // 1024 // 1024} MB.")
+            check_room(1, len(data))
             added.append(short(await run_in_threadpool(store().add, name, data)))
         return added
 
@@ -242,6 +290,7 @@ def create_app(folder: Path | None = None, host: str = "", password: str = "") -
         found = [SAMPLES / n for n in SAMPLE_FILES if (SAMPLES / n).exists()]
         if not found:
             raise HTTPException(404, "The sample documents are missing.")
+        check_room(len(found), 0)
         return [short(store().add(f"Sample {f.name}", f.read_bytes())) for f in found]
 
     @app.patch("/api/documents/{id_}")
@@ -272,7 +321,7 @@ def create_app(folder: Path | None = None, host: str = "", password: str = "") -
                 if name not in e.record.corrected:
                     e.record.corrected.append(name)
             e.record.confirmed = False
-            store().change(e)
+            store().changed()
             return full(e)
 
     @app.post("/api/documents/{id_}/confirm")
@@ -280,7 +329,7 @@ def create_app(folder: Path | None = None, host: str = "", password: str = "") -
         with store().lock:
             e = entry(id_, ready=True)
             e.record.confirmed = body.on
-            store().change(e)
+            store().changed()
             return full(e)
 
     @app.post("/api/documents/{id_}/read")
@@ -295,13 +344,18 @@ def create_app(folder: Path | None = None, host: str = "", password: str = "") -
 
     # --- conversation
 
+    def about(documents: list[str]) -> list[dict]:
+        """The conversation about one document. Without a document, everything."""
+        return [t for t in store().talk if not documents or t["documents"] == documents]
+
     @app.get("/api/chat")
-    def conversation():
-        return store().talk()
+    def conversation(document: str = ""):
+        return about([document] if document else [])
 
     @app.delete("/api/chat")
-    def forget():
-        store().clear_talk()
+    def forget(document: str = ""):
+        gone = about([document] if document else [])
+        store().talk[:] = [t for t in store().talk if t not in gone]
         return {"ok": True}
 
     @app.post("/api/chat")
@@ -310,9 +364,9 @@ def create_app(folder: Path | None = None, host: str = "", password: str = "") -
         if not documents:
             raise HTTPException(409, "Add a document first, and wait until it is read.")
         provider = store().provider()
-        history = [(t["question"], t["reply"]["text"]) for t in store().talk()]
+        history = [(t["question"], f'{t["reply"]["text"]}\n{t["reply"]["advice"]}'.strip()) for t in about(body.documents)]
         try:
-            reply = chat.ask(body.question, documents, provider, history) if provider else chat.search(body.question, documents)
+            reply = chat.ask(body.question, documents, provider, history, web=store().use_web) if provider else chat.search(body.question, documents)
         except ai.AiError as error:
             raise HTTPException(502, str(error)) from None
         ids = {e.name: e.id for e in store().ready()}
@@ -323,22 +377,20 @@ def create_app(folder: Path | None = None, host: str = "", password: str = "") -
             data["warning"] = f"{data['warning']} {note}" if data["warning"] else note
         for source in data["sources"]:
             source["id"] = ids.get(source["document"])
-        store().add_talk(body.question, data)
+        store().talk.append({"question": body.question, "documents": body.documents, "reply": data})
         return data
 
     # --- export
 
     @app.get("/api/layouts")
     def layouts():
-        return {"columns": export.COLUMNS, "saved": store().option("layouts", {})}
+        return {"columns": export.COLUMNS, "saved": store().layouts}
 
     @app.put("/api/layouts/{name}")
     def save_layout(name: str, body: Layout):
         if not name.strip() or set(body.columns) - set(export.COLUMNS) or len(set(body.columns)) != len(body.columns):
             raise HTTPException(422, "Choose a name and at least one column.")
-        saved = store().option("layouts", {})
-        saved[name.strip()[:60]] = body.model_dump()
-        store().set_option("layouts", saved)
+        store().layouts[name.strip()[:60]] = body.model_dump()
         return {"ok": True}
 
     @app.get("/api/export/{kind}")
@@ -346,7 +398,7 @@ def create_app(folder: Path | None = None, host: str = "", password: str = "") -
         ready = store().ready([document] if document else None)
         if not ready:
             raise HTTPException(409, "There is nothing to export yet.")
-        chosen = store().option("layouts", {}).get(layout, {})
+        chosen = store().layouts.get(layout, {})
         with store().lock:
             records = [e.record.model_copy(deep=True, update={"file": e.name}) for e in ready]
             failed = {e.name: e.error for e in store().entries.values() if e.state == "failed" and not document}
@@ -375,6 +427,7 @@ def main() -> None:
 
     public = settings.get("APP_HOST")
     if public:
+        settings.MAX_PAGES = settings.ONLINE_PAGES
         app = create_app(host=public, password=settings.get("APP_PASSWORD"))
         uvicorn.run(app, host="0.0.0.0", port=int(settings.get("PORT", str(PORT))), log_level="warning")
         return

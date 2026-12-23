@@ -51,6 +51,8 @@ class Gemini:
                         raise AiError("The AI key is not valid. Check GEMINI_API_KEY in the .env file.") from None
                     if error.code == 429:
                         problem = AiError("The AI limit is used up for the moment. Wait a little and try again.")
+                        if model != self._models[-1]:
+                            break  # the other model has its own limit
                     elif error.code == 404:
                         problem = AiError(f"The AI model {model} is not available. Check GEMINI_MODEL in the .env file.")
                         break

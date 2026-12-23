@@ -1,6 +1,6 @@
 "use strict";
 const $ = (id) => document.getElementById(id);
-const state = { documents: [], ai: false, hasKey: false, online: false, open: null, data: null, page: 1, editing: false, filter: "all", asking: false, columns: {}, layouts: {} };
+const state = { documents: [], ai: false, hasKey: false, online: false, password: false, saving: null, open: null, data: null, page: 1, editing: false, filter: "all", asking: false, columns: {}, layouts: {} };
 const TYPES = { invoice: "Invoice", receipt: "Receipt", credit_note: "Credit note", bank_statement: "Bank statement", contract: "Contract", letter: "Letter", form: "Form", table: "Table", picture: "Picture", other: "Document" };
 
 // All text goes in as text, never as HTML, because documents can contain anything.
@@ -10,6 +10,16 @@ function el(tag, props = {}, ...children) {
   return node;
 }
 
+function icon(name) {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg"), use = document.createElementNS("http://www.w3.org/2000/svg", "use");
+  svg.setAttribute("class", "i");
+  svg.setAttribute("aria-hidden", "true");
+  use.setAttribute("href", "#i-" + name);
+  svg.append(use);
+  return svg;
+}
+const FILES = { docx: "word", docm: "word", pptx: "slides", pptm: "slides", xlsx: "excel", xlsm: "excel", csv: "excel", tsv: "excel" };
+
 let messageTimer;
 function say(text) {
   $("message").textContent = text;
@@ -17,8 +27,21 @@ function say(text) {
   messageTimer = setTimeout(() => ($("message").textContent = ""), 6000);
 }
 
+// Every tab has its own workspace on the server. sessionStorage survives a refresh, but not closing the tab.
+const PAGE = Math.random().toString(36).slice(2) + Date.now().toString(36);
+let beginning = null;
+function workspace() {
+  const kept = sessionStorage.getItem("workspace");
+  if (kept) return kept;
+  beginning ??= api("/workspace", { method: "POST" })
+    .then((made) => { sessionStorage.setItem("workspace", made.workspace); return made.workspace; })
+    .finally(() => (beginning = null));
+  return beginning;
+}
+
 async function api(path, options = {}) {
-  const headers = { "X-App": "docassistant" };
+  const headers = { "X-App": "docassistant", "X-Page": PAGE };
+  if (!["/workspace", "/login", "/logout"].includes(path) || options.method === "DELETE") headers["X-Workspace"] = await workspace();
   if (options.json) { headers["Content-Type"] = "application/json"; options.body = JSON.stringify(options.json); }
   let response;
   try {
@@ -28,6 +51,14 @@ async function api(path, options = {}) {
   }
   if (!response.ok) {
     const problem = await response.json().catch(() => ({}));
+    if (response.status === 410 && !options.again) { // it was deleted. Go on with a new one
+      if (sessionStorage.getItem("workspace") === headers["X-Workspace"]) {
+        sessionStorage.removeItem("workspace");
+        say("Your earlier documents were deleted, because the page was closed or not used for a while. You can start again.");
+        if (path !== "/state") setTimeout(() => refresh().then(route));
+      }
+      return api(path, { ...options, again: true });
+    }
     if (response.status === 401 && path !== "/login") { signIn(); throw new Error(""); }
     throw new Error(typeof problem.detail === "string" ? problem.detail : "This entry is not valid.");
   }
@@ -48,10 +79,14 @@ const route = attempt(async () => {
   if (name === "document") {
     if (state.open !== id) Object.assign(state, { open: id, data: null, editing: false });
     state.page = Number(page) || 0; // 0: the page that shows the most
-    side(page ? "page" : "data");
+    $("askSlot").append($("chat")); // the same conversation field, next to the document
+    if (id !== state.shown) side("data");
+    if (page) openPage(state.page);
+    state.shown = id;
     await loadDocument();
-  } else state.open = null;
-  if (name === "ask") { drawScope(id); $("talk").scrollTop = $("talk").scrollHeight; if (!small()) $("question").focus(); }
+    await drawTalk();
+  } else state.open = state.shown = null;
+  if (name === "ask") { $("askView").append($("chat")); drawScope(id); await drawTalk(); $("talk").scrollTop = $("talk").scrollHeight; if (!small()) $("question").focus(); }
   if (name === "documents") drawList();
 });
 addEventListener("hashchange", () => { route(); $("view").scrollTop = 0; });
@@ -67,7 +102,7 @@ async function refresh() {
   try {
     const now = await api("/state");
     const before = state.documents.find((d) => d.id === state.open);
-    Object.assign(state, { documents: now.documents, ai: now.ai, hasKey: now.has_key, online: now.online });
+    Object.assign(state, { documents: now.documents, ai: now.ai, hasKey: now.has_key, online: now.online, password: now.password, maxMb: now.max_mb, web: now.web, webReady: now.web_ready });
     const text = JSON.stringify(now);
     if (text !== lastList) { lastList = text; drawList(); drawAi(); }
     const open = state.documents.find((d) => d.id === state.open);
@@ -83,11 +118,27 @@ function statusOf(d) {
   return d.status === "review" ? ["warn", "Please check"] : ["good", "Ready"];
 }
 
+// The pictures belong to this workspace, so they are loaded like all other data.
+async function show(img, path) {
+  img.dataset.path = path;
+  const response = await api(path, { raw: true });
+  const address = URL.createObjectURL(await response.blob());
+  if (img.dataset.path !== path) return URL.revokeObjectURL(address); // another page was opened meanwhile
+  if (img.src) URL.revokeObjectURL(img.src);
+  img.src = address;
+}
 const pictures = new Map(); // small page pictures are loaded once
 function thumbnail(d) {
   if (d.state !== "done") return el("span", { className: "thumb" });
-  if (d.kind === "text" || d.kind === "table") return el("span", { className: "thumb file", textContent: d.name.split(".").pop().slice(0, 4).toUpperCase() });
-  if (!pictures.has(d.id)) pictures.set(d.id, el("img", { className: "thumb", alt: "", loading: "lazy", src: `/api/documents/${d.id}/pages/1?size=180` }));
+  if (d.kind === "text" || d.kind === "table") {
+    const ending = d.name.split(".").pop().toLowerCase();
+    return el("span", { className: "thumb tile " + (FILES[ending] || "plain"), textContent: ending.slice(0, 4).toUpperCase() });
+  }
+  if (!pictures.has(d.id)) {
+    const img = el("img", { className: "thumb", alt: "" });
+    pictures.set(d.id, img);
+    show(img, `/documents/${d.id}/pages/1?size=180`).catch(() => pictures.delete(d.id));
+  }
   return pictures.get(d.id);
 }
 
@@ -153,7 +204,7 @@ async function loadDocument() {
   }
   if (d.state !== "done") state.data = null;
   $("docName").textContent = d.name;
-  for (const b of ["askThis", "excelThis"]) $(b).disabled = !state.data;
+  $("excelThis").disabled = !state.data;
   $("againThis").disabled = busy(d);
   $("againThis").textContent = state.ai ? "Read it again with AI" : "Read it again";
   if (state.data && !state.page) state.page = (state.data.kind === "table" && state.data.text.find((p) => p.tables.length)?.page) || 1;
@@ -165,7 +216,7 @@ function drawPage() {
   const ready = Boolean(state.data);
   $("paper").classList.toggle("empty", !ready);
   $("page").hidden = !ready;
-  if (!ready) { $("page").removeAttribute("src"); $("words").hidden = true; return; }
+  if (!ready) { $("page").removeAttribute("src"); delete $("page").dataset.path; $("words").hidden = true; return; }
   state.page = Math.min(Math.max(state.page, 1), state.data.pages);
   $("pageText").textContent = `Page ${state.page} of ${state.data.pages}`;
   $("prev").disabled = state.page <= 1;
@@ -182,22 +233,23 @@ function drawPage() {
     return;
   }
   $("zoom").hidden = false;
-  const address = `/api/documents/${state.open}/pages/${state.page}`;
-  if ($("page").getAttribute("src") !== address) $("page").src = address;
+  const address = `/documents/${state.open}/pages/${state.page}`;
+  if ($("page").dataset.path !== address) { $("page").removeAttribute("src"); attempt(show)($("page"), address); }
   $("page").alt = `Page ${state.page} of ${state.data.name}`;
 }
 function side(name) {
   $("both").dataset.side = name;
+  if (name === "ask") { $("talk").scrollTop = $("talk").scrollHeight; if (!small()) $("question").focus(); }
   document.querySelectorAll("button[data-side]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.side === name));
 }
 document.querySelectorAll("button[data-side]").forEach((b) => (b.onclick = () => side(b.dataset.side)));
-function openPage(number) { state.page = number; side("page"); drawPage(); $("sheet").scrollTop = 0; }
+function openPage(number) { state.page = number; if (small()) side("page"); if (state.data) drawPage(); $("sheet").scrollTop = 0; }
 
 function table(headings, rows, numbers = []) {
   const kind = (i) => (numbers.includes(i) ? "number" : "");
   return el("div", { className: "table" }, el("table", {},
     el("thead", {}, el("tr", {}, ...headings.map((h, i) => el("th", { textContent: h, className: kind(i) })))),
-    el("tbody", {}, ...rows.map((r) => el("tr", {}, ...r.map((c, i) => el("td", { textContent: c, className: kind(i) })))))));
+    el("tbody", {}, ...rows.map((r) => el("tr", {}, ...r.map((c, i) => el("td", { textContent: c, className: kind(i) || (/^\d{4}-\d\d-\d\d$/.test(c) ? "date" : "") })))))));
 }
 const part = (title, ...content) => el("section", {}, el("h2", { textContent: title }), ...content);
 function pageButton(number) {
@@ -213,7 +265,7 @@ function drawData() {
   const d = state.data, listed = state.documents.find((x) => x.id === state.open), out = [];
   if (!d) {
     if (listed.state === "failed") out.push(el("div", { className: "note warn" }, el("b", { textContent: "This file could not be read" }), el("p", { textContent: listed.error })));
-    else out.push(el("div", { className: "reading" }, el("i", { className: "spin" }), el("b", { textContent: statusOf(listed)[1] }), el("p", { textContent: "The data appears here by itself. A scan takes a few seconds per page." })));
+    else out.push(el("div", { className: "reading" }, el("i", { className: "scan" }), el("b", { textContent: statusOf(listed)[1] }), el("p", { textContent: "The data appears here by itself. A scan takes a few seconds per page." })));
     return $("data").replaceChildren(...out);
   }
   if (d.issues.length) {
@@ -239,7 +291,7 @@ function drawData() {
     out.push(el("div", { className: "note info" }, el("p", { textContent: "With AI you also get a summary and every other detail of this document." }), on));
   }
   const text = d.text.map((p) => p.text).join("\n\n");
-  const copy = el("button", { textContent: "Copy the text" });
+  const copy = el("button", {}, icon("copy"), "Copy the text");
   copy.onclick = attempt(async () => { try { await navigator.clipboard.writeText(text); } catch { throw new Error("The browser did not allow copying. Select the text by hand."); } say("Copied."); });
   out.push(el("details", { open: d.kind !== "table" && !d.fields.length && !d.transactions.length && !d.details.length }, el("summary", { textContent: "Complete text of the document" }), text.trim() ? copy : "",
     ...d.text.flatMap((p) => [el("small", { textContent: `Page ${p.page}${p.source === "ocr" ? `, read from the picture (${p.confidence} % sure)` : ""}` }), el("pre", { textContent: p.text || "No text found" })])));
@@ -247,7 +299,7 @@ function drawData() {
 }
 
 function mainData(d) {
-  const edit = el("button", { textContent: "Correct a value" });
+  const edit = el("button", {}, icon("edit"), "Correct a value");
   edit.onclick = () => { state.editing = true; drawData(); $("data").querySelector("form input").focus(); };
   return part("Main data", facts(d.fields.map((f) => [f.label, f.value, f.page, f.problem ? "problem" : f.corrected ? "corrected" : ""])), edit);
 }
@@ -272,16 +324,15 @@ function editForm(d) {
   return part("Correct the main data", form);
 }
 
-async function save(path, name) {
-  const response = await api(path, { raw: true });
-  const link = el("a", { href: URL.createObjectURL(await response.blob()), download: name });
+async function save(path, name) { keep(await (await api(path, { raw: true })).blob(), name); }
+function keep(blob, name) {
+  const link = el("a", { href: URL.createObjectURL(blob), download: name });
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 10000);
-  say(`${name} was downloaded. Look in your Downloads folder.`);
+  say(`${name} was saved. Look in your Downloads folder.`);
 }
 const stem = (name) => name.replace(/\.[^.]+$/, "");
-$("askThis").onclick = () => go(`#/ask/${state.open}`);
-$("excelThis").onclick = attempt(() => save(`/export/xlsx?document=${state.open}`, `${stem(state.data.name)}.xlsx`));
+$("excelThis").onclick = attempt(() => openSave(state.open));
 $("originalThis").onclick = attempt(() => save(`/documents/${state.open}/file`, $("docName").textContent));
 $("againThis").onclick = attempt(async () => { await api(`/documents/${state.open}/read`, { method: "POST" }); state.data = null; document.querySelector(".menu").open = false; await refresh(); await loadDocument(); });
 $("removeThis").onclick = attempt(async () => {
@@ -304,28 +355,43 @@ function drawScope(chosen = $("scope").value) {
   $("scope").value = ready.some((d) => d.id === chosen) ? chosen : "";
 }
 function drawTurn(question, reply) {
+  const one = Boolean(state.open);
   $("talk").append(el("div", { className: "me", dir: "auto", textContent: question }));
-  const box = el("div", { className: "answer" }, el("div", { dir: "auto", textContent: reply ? reply.text : "Looking through the documents ..." }));
+  const box = el("div", { className: "answer" }, el("div", { dir: "auto", textContent: reply ? reply.text : "Reading and thinking ..." }));
+  if (!reply) box.classList.add("thinking");
   if (reply) {
     for (const s of reply.sources) {
-      const button = el("button", { className: "source", title: "Open this page" }, el("b", { textContent: `${s.document}, page ${s.page} ›` }), `“${s.text}”`);
+      const button = el("button", { className: "source", title: "Open this page" }, el("b", { textContent: one ? `Page ${s.page} ›` : `${s.document}, page ${s.page} ›` }), `“${s.text}”`);
       button.disabled = !s.id;
-      button.onclick = () => go(`#/document/${s.id}/${s.page}`);
+      button.onclick = () => (s.id === state.open ? openPage(s.page) : go(`#/document/${s.id}/${s.page}`));
       box.append(button);
     }
     if (reply.warning) box.append(el("div", { className: "hint", textContent: reply.warning }));
+    if (reply.web) {
+      box.append(el("div", { className: "advice web" }, el("b", {}, icon("globe"), "From Wikipedia, not from the document"), el("div", { dir: "auto", textContent: reply.web.text }),
+        ...reply.web.sources.filter((s) => s.url.startsWith("https://en.wikipedia.org/")).map((s) => el("p", {},
+          el("a", { href: s.url, target: "_blank", rel: "noopener noreferrer", textContent: s.title }), ` “${s.text}”`))));
+    }
+    if (reply.advice) box.append(el("div", { className: "advice" }, el("b", {}, icon("spark"), "The AI’s own view, not from the document"), el("div", { dir: "auto", textContent: reply.advice })));
   }
   $("talk").append(box);
   $("talk").scrollTop = $("talk").scrollHeight;
 }
 async function drawTalk() {
-  const talk = await api("/chat");
+  const about = state.open || "";
+  const talk = await api("/chat?document=" + about);
+  if (about !== (state.open || "")) return; // another view was opened meanwhile
   $("talk").replaceChildren();
-  $("forget").hidden = !talk.length;
+  $("forget").hidden = $("saveTalk").hidden = !talk.length;
   talk.forEach((t) => drawTurn(t.question, t.reply));
   if (!talk.length) {
-    const box = el("div", { className: "empty" }, el("p", { textContent: "For example:" }));
-    for (const q of ["What is the total amount?", "When does the contract start?", "Which phone number is given?"]) {
+    const type = state.documents.find((d) => d.id === state.open)?.type;
+    const examples = !state.ai ? ["Total amount", "Start date", "Phone number"]
+      : type === "table" ? ["What stands out in this table?", "What is the total?", "How could I improve these numbers?"]
+      : state.open ? ["Explain this document in simple words", "Which dates and amounts matter?", "What should I watch out for?"]
+      : ["What are these documents about?", "Which dates and deadlines are there?", "What should I do first?"];
+    const box = el("div", { className: "empty" }, el("span", { className: "round" }, icon("spark")), el("p", { textContent: state.ai ? "Ask for a fact, an explanation, advice or a solution." : "Search the text. For example:" }));
+    for (const q of examples) {
       const b = el("button", { type: "button", textContent: q });
       b.onclick = () => { $("question").value = q; $("askForm").requestSubmit(); };
       box.append(b);
@@ -344,7 +410,7 @@ $("askForm").onsubmit = attempt(async (event) => {
   setQuestion("");
   drawTurn(question, null);
   try {
-    await api("/chat", { method: "POST", json: { question, documents: $("scope").value ? [$("scope").value] : [] } });
+    await api("/chat", { method: "POST", json: { question, documents: state.open ? [state.open] : $("scope").value ? [$("scope").value] : [] } });
   } catch (error) {
     setQuestion(question);
     if (error.message) say(error.message);
@@ -354,7 +420,15 @@ $("askForm").onsubmit = attempt(async (event) => {
   }
 });
 $("question").onkeydown = (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); $("askForm").requestSubmit(); } };
-$("forget").onclick = attempt(async () => { if (!confirm("Delete the whole conversation?")) return; await api("/chat", { method: "DELETE" }); await drawTalk(); });
+$("saveTalk").onclick = attempt(async () => {
+  const talk = await api("/chat?document=" + (state.open || ""));
+  const text = talk.map(({ question, reply }) => [`Question: ${question}`, `Answer: ${reply.text}`,
+    ...reply.sources.map((s) => `Source: ${s.document}, page ${s.page}: "${s.text}"`), reply.warning ? `Note: ${reply.warning}` : "",
+    reply.web ? [`From Wikipedia: ${reply.web.text}`, ...reply.web.sources.map((s) => `Source: ${s.title}, ${s.url}`)].join("\r\n") : "",
+    reply.advice ? `The AI's own view, not from the document: ${reply.advice}` : ""].filter(Boolean).join("\r\n")).join("\r\n\r\n");
+  keep(new Blob(["\ufeff" + text], { type: "text/plain" }), `Questions and answers ${new Date().toLocaleDateString("sv")}.txt`);
+});
+$("forget").onclick = attempt(async () => { if (!confirm("Delete this conversation?")) return; await api("/chat?document=" + (state.open || ""), { method: "DELETE" }); await drawTalk(); });
 
 // The question field grows with its text.
 function setQuestion(text) {
@@ -434,20 +508,25 @@ $("logout").onclick = attempt(async () => { await api("/logout", { method: "POST
 
 // --- AI settings and help
 function drawAi() {
-  $("aiButton").classList.toggle("on", state.ai);
-  $("aiText").textContent = state.ai ? "AI is on" : state.hasKey ? "AI is off" : "Connect AI";
   $("aiOff").hidden = state.ai;
-  $("aiSteps").hidden = state.hasKey;
+  $("aiSteps").hidden = state.hasKey || state.online;
   $("aiSwitch").checked = state.ai;
+  $("webLine").hidden = $("helpWeb").hidden = !state.webReady;
+  $("webSwitch").checked = state.web;
+  $("webSwitch").disabled = !state.ai;
   $("aiSwitch").disabled = !state.hasKey;
-  $("logout").hidden = !state.online;
-  $("aiHint").textContent = !state.hasKey ? "Possible after you saved a key. Until then nothing is sent to an AI."
+  $("logout").hidden = !state.password;
+  $("keyForm").hidden = state.online;
+  $("limit").textContent = `Up to ${state.maxMb} MB each.`;
+  $("keepAi").textContent = state.ai ? " To read them, the AI sends their content to Google Gemini. You can switch that off in Settings." : "";
+  $("aiHint").textContent = !state.hasKey && state.online ? "Not available at the moment." : !state.hasKey ? "Possible after you saved a key. Until then nothing is sent to an AI."
     : state.ai ? "The content of your documents is sent to Google Gemini." : "Nothing is sent to an AI.";
-  $("helpFiles").textContent = state.online ? "On the server of this program, behind your password." : "In the folder “data” next to Start.bat, on this computer. If the AI is on, the content is also sent to Google Gemini.";
+  $("helpFiles").textContent = `${state.online ? "On the server of this program, in a space that only this tab can open." : "Only on this computer, in a space that only this tab can open."} They are deleted about a minute after you close the tab, or after an hour without use. If the browser crashes or your phone stops the page, they are deleted after 15 minutes. If the AI is on, the content is also sent to Google Gemini.`;
 }
 const openAi = () => { $("keyError").textContent = ""; $("aiDialog").showModal(); };
 $("aiButton").onclick = $("aiOffButton").onclick = openAi;
 $("helpButton").onclick = () => $("helpDialog").showModal();
+$("webSwitch").onchange = attempt(async () => { await api("/background", { method: "POST", json: { on: $("webSwitch").checked } }); await refresh(); });
 $("aiSwitch").onchange = attempt(async () => { await api("/ai", { method: "POST", json: { on: $("aiSwitch").checked } }); await refresh(); if (state.data) drawData(); });
 $("keyForm").onsubmit = async (event) => {
   event.preventDefault();
@@ -476,15 +555,19 @@ function drawLayouts(chosen = "") {
   $("layout").replaceChildren(el("option", { value: "", textContent: "Standard" }), ...Object.keys(state.layouts).map((n) => el("option", { value: n, textContent: n })));
   $("layout").value = chosen;
 }
-$("exportButton").onclick = attempt(async () => {
+$("exportButton").onclick = attempt(() => openSave(null));
+async function openSave(one) { // one document, or null for all
+  state.saving = one;
   const { columns, saved } = await api("/layouts");
   Object.assign(state, { columns, layouts: saved });
   drawColumns();
   drawLayouts();
-  const waiting = state.documents.filter((d) => d.status === "review").length;
-  $("exportNote").textContent = waiting ? `${waiting} of ${state.documents.length} documents should still be checked. They are orange in the Excel file.` : "All documents are ready.";
+  const chosen = state.documents.filter((d) => d.state === "done" && (!one || d.id === one)), waiting = chosen.filter((d) => d.status === "review").length;
+  $("exportTitle").textContent = one ? `Save the data of ${chosen[0].name}` : "Save the data of all documents";
+  $("exportNote").textContent = !waiting ? "The file goes to your Downloads folder." : one ? "This document should still be checked. It is orange in the Excel file."
+    : `${waiting} of ${chosen.length} documents should still be checked. They are orange in the Excel file.`;
   $("exportDialog").showModal();
-});
+}
 $("saveLayout").onclick = attempt(async () => {
   const name = $("layoutName").value.trim(), rows = [...$("columns").children].filter((r) => r.children[0].checked);
   if (!name) return say("Give the layout a name.");
@@ -496,7 +579,8 @@ $("saveLayout").onclick = attempt(async () => {
 });
 for (const button of document.querySelectorAll("[data-kind]")) {
   button.onclick = attempt(async () => {
-    await save(`/export/${button.dataset.kind}?layout=${encodeURIComponent($("layout").value)}`, `Documents ${new Date().toLocaleDateString("sv")}.${button.dataset.kind}`);
+    const one = state.documents.find((d) => d.id === state.saving), name = one ? stem(one.name) : `Documents ${new Date().toLocaleDateString("sv")}`;
+    await save(`/export/${button.dataset.kind}?document=${one?.id || ""}&layout=${encodeURIComponent($("layout").value)}`, `${name}.${button.dataset.kind}`);
     $("exportDialog").close();
   });
 }
@@ -516,5 +600,25 @@ addEventListener("dragleave", (e) => { if (hasFiles(e) && --inside <= 0) { insid
 addEventListener("dragover", (e) => hasFiles(e) && e.preventDefault());
 addEventListener("drop", (e) => { if (hasFiles(e)) { e.preventDefault(); inside = 0; $("dropHere").hidden = true; upload([...e.dataTransfer.files]); } });
 
+// --- closing the tab deletes its workspace. After a refresh, the new page comes back in time and keeps it.
+addEventListener("pagehide", () => {
+  const kept = sessionStorage.getItem("workspace");
+  if (kept) fetch("/api/leave", { method: "POST", keepalive: true, headers: { "X-App": "docassistant", "X-Workspace": kept, "X-Page": PAGE } }).catch(() => {});
+});
+addEventListener("pageshow", (e) => { if (e.persisted) refresh().then(route); });
+let used = false; // while somebody works in the page, the workspace stays
+for (const kind of ["pointerdown", "keydown", "wheel"]) addEventListener(kind, () => (used = true), { passive: true });
+setInterval(() => { // tells the server that this tab still exists
+  const kept = sessionStorage.getItem("workspace");
+  if (kept) fetch("/api/alive", { method: "POST", headers: { "X-App": "docassistant", "X-Workspace": kept, "X-Page": PAGE } }).catch(() => {});
+}, 30 * 1000);
+setInterval(() => { if (used) { used = false; refresh(); } }, 4 * 60 * 1000);
+$("fresh").onclick = attempt(async () => {
+  if (!confirm("Delete all documents, data and questions of this tab now? Files that you saved stay.")) return;
+  await api("/workspace", { method: "DELETE" });
+  sessionStorage.removeItem("workspace");
+  history.replaceState(null, "", "/");
+  location.reload();
+});
+
 refresh().then(route);
-attempt(drawTalk)();

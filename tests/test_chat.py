@@ -72,3 +72,41 @@ def test_count_has_no_decimals(fake_ai):
     d = reading.read("a.csv", b"Item,Units\nLamp,2\nLamp,6\n")
     answer = {"found": True, "answer": "{result} lamps", "calculation": {"operation": "sum", "values": ["2", "6"]}}
     assert chat.ask("?", [d], fake_ai(answer)).text == "8 lamps"
+
+
+def test_advice_is_kept_apart(contract, fake_ai):
+    answer = {"found": True, "answer": "The deposit is GBP 4,440.00.", "quotes": [quote("deposit of GBP 4,440.00")], "advice": "Ask for a lower deposit."}
+    reply = chat.ask("Is the deposit fair?", [contract], fake_ai(answer))
+    assert reply.advice == "Ask for a lower deposit." and "lower" not in reply.text
+    reply = chat.ask("How do I negotiate?", [contract], fake_ai({"found": False, "answer": "Not in the document.", "advice": "Compare offers."}))
+    assert reply.advice == "Compare offers." and not reply.found
+
+
+def test_background_from_wikipedia_is_checked_and_kept_apart(contract, fake_ai, monkeypatch):
+    asked = []
+    monkeypatch.setenv("WIKIPEDIA_CONTACT", "https://example.org")
+    monkeypatch.setattr(chat.lookup, "search", lambda p: asked.append(p) or [chat.lookup.Article("Lease", "https://en.wikipedia.org/wiki/Lease", "A lease is a contract about use.")])
+    ai = fake_ai({"found": False, "answer": "Not in the document.", "background": ["lease"]})
+    first = ai.ask
+    ai.ask = lambda i, p, schema: schema.model_validate({"found": True, "answer": "It is a contract.", "quotes": [
+        {"document": "Lease", "page": 1, "text": "A lease is a contract"}, {"document": "Lease", "page": 1, "text": "invented words"}]}) if schema is chat.WebAnswer else first(i, p, schema)
+    reply = chat.ask("What is a lease?", [contract], ai, web=True)
+    assert not reply.found and reply.sources == [] and [s.text for s in reply.web.sources] == ["A lease is a contract"]
+    assert chat.ask("What is a lease?", [contract], ai).web is None and len(asked) == 1  # switched off
+
+
+@pytest.mark.parametrize("phrase, fine", [("break clause lease", True), ("VAT rates 2026", True), ("DE00 0000", False), ("a@b.com", False),
+                                          ("0117 496 0001", False), ("x" * 90, False), ("rent 1480", False)])
+def test_no_private_numbers_go_to_wikipedia(phrase, fine):
+    assert chat.lookup.harmless(phrase) is fine
+
+
+def test_no_internet(contract, fake_ai, monkeypatch):
+    def broken(*_, **__):
+        raise chat.lookup.httpx2.ConnectError("offline")
+    monkeypatch.setattr(chat.lookup.httpx2.Client, "get", broken)
+    monkeypatch.setenv("WIKIPEDIA_CONTACT", "")
+    assert chat.ask("What is a lease?", [contract], fake_ai({"found": False, "answer": "No.", "background": ["lease law"]}), web=True).web is None
+    monkeypatch.setenv("WIKIPEDIA_CONTACT", "https://example.org")
+    reply = chat.ask("What is a lease?", [contract], fake_ai({"found": False, "answer": "No.", "background": ["lease law"]}), web=True)
+    assert "cannot be reached" in reply.web.text and not reply.web.sources

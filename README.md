@@ -1,14 +1,16 @@
 # AI Document Assistant
 
-Upload almost any document: PDF, Word, Excel, PowerPoint, CSV, text, a scan or a photo. The program reads it, shows the data inside next to the page, answers questions by typing or by voice, and saves everything as Excel. It runs on your own computer, with a FastAPI backend and its own web interface.
+Upload almost any document: PDF, Word, Excel, PowerPoint, CSV, text, a scan or a photo. You see the document on one side and its data on the other. You can ask about it by typing or by voice, discuss it with the AI, and save the results. Every browser tab gets its own private, empty workspace, which is deleted after the tab is closed. FastAPI backend, own web interface.
 
-![The document list with six sample files](docs/documents.png)
+![The start page](docs/start.png)
+
+![A rental agreement with a question, the answer with quotes, and advice marked as the view of the AI](docs/ask.png)
 
 ## How to use it
 
 1. **Upload** a file, or take a photo on the phone. One document opens by itself, several appear in the list.
 2. **See the data:** summary, names, dates, amounts and tables. Each value links to its page.
-3. **Ask or download:** type or speak a question, or save the data as Excel.
+3. **Ask and save:** open “Ask AI” next to the document, and save the data or the conversation.
 
 "Ready" means that no check found a problem. "Please check" names the value that you should compare with the page.
 
@@ -28,14 +30,25 @@ Old `.doc`, `.xls` and `.ppt` files, and files with a password, must be saved in
 - **Finds the data:** supplier, invoice number, dates, net, VAT, total, line items, bank transactions, and with AI a summary and the other details of any document.
 - **Checks instead of guessing:** sums, VAT, dates, duplicates, scan quality. A value that the AI gives but that is not on the page goes to review.
 - **Conversation (with AI):** ask in any language. Answers come with file, page and quote. The program checks that the quote is really there and does the arithmetic itself. Without AI, it shows the best matching passages.
+- **Advice (with AI):** ask for an explanation, an opinion or a solution, or disagree. The AI’s own view stands in a separate box, never mixed with what the document says.
+- **Background knowledge (optional):** if the answer is not in the document, the program can look on Wikipedia and shows the link and a checked quote. It is off until the owner enters a contact in `.env`, because Wikipedia asks for one. It has automatic tests, but has not been used with live searches yet.
 - **Voice in English and Urdu:** your words appear while you speak. Nothing is sent until you press Send. This uses the speech recognition of the browser (Chrome, Edge or Safari).
 - **Tables:** totals, averages and ranges of Excel and CSV columns are calculated by the program, not by the AI.
 - **Works on phone, tablet and laptop**, in light and dark.
-- **Excel, CSV and JSON:** one document or all, with your own column layout for each client.
+- **Save the results:** one document or all as Excel, CSV or JSON, with your own column layout, and the conversation as text.
+- **Nothing stays:** see below.
+
+## Private workspaces
+
+- Each tab has its own workspace with a secret name. Another tab or visitor cannot see it.
+- Refreshing the page keeps the work. After the tab is closed, everything is deleted within about 75 seconds.
+- If the browser crashes or a phone stops the page, it is deleted after 15 minutes. A page that nobody uses is emptied after 60 minutes.
+- Results are kept in memory, and the files in a temporary folder that is emptied at every start and stop of the program.
+- “Delete everything” does it at once. So save what you need.
 
 ![A scanned invoice. One amount could not be proven on the page, so the program asks for a check](docs/review.png)
 
-![Questions in English and Urdu, answered with file, page and quote](docs/ask.png)
+![All documents of one workspace](docs/documents.png)
 
 ![An Excel file with totals calculated by the program](docs/excel.png)
 
@@ -47,7 +60,7 @@ The screenshots show the real program with invented sample documents.
 
 1. Install [Python 3.11](https://www.python.org/downloads/) and Tesseract OCR: `winget install UB-Mannheim.TesseractOCR`
 2. Double-click `Start.bat`. The first start takes a few minutes. The program then opens in your browser.
-3. For the AI, create a key at [Google AI Studio](https://aistudio.google.com/apikey) and paste it under **Connect AI**.
+3. For the AI, create a key at [Google AI Studio](https://aistudio.google.com/apikey) and paste it under **Settings**.
 
 Whole folder at once, can be stopped and continued:
 
@@ -63,17 +76,19 @@ Whole folder at once, can be stopped and continued:
 - **AI on:** document text, and pictures of scanned pages, go to Google Gemini. Use client documents only if the client agrees, and read Google's terms for your kind of key.
 - **Microphone:** the browser turns speech into text. Chrome and Edge send the sound to Google or Microsoft for this. The program itself stores no sound.
 - The key is stored only in `.env`, which Git ignores. Original files are never changed.
-- Your documents and results are kept in the `data` folder. Remove a document in the program to delete its copy.
-- On your own computer the server answers only there. Online it answers only after sign-in. Requests from other websites are refused.
+- Documents and results are deleted as described under “Private workspaces”. The program cannot delete what Google received through the AI.
+- **Wikipedia, if switched on:** only general search words and your contact are sent. The AI is told to leave out private details, and the program blocks numbers, links and email addresses.
+- On your own computer the server answers only there. Requests from other websites are refused.
 
-## Online, for one owner
+## Online, for visitors
 
-Set `APP_HOST` (for example `docs.example.com`) and `APP_PASSWORD` (at least 12 characters), then run `python -m docassistant.web` behind HTTPS. The server needs Tesseract and a disk that keeps the `data` folder. This mode is tested on a computer, not yet on a hosting service.
+Set `APP_HOST` (for example `docs.example.com`) and run `python -m docassistant.web` behind HTTPS, as one process. Set `APP_PASSWORD` (at least 12 characters) only if visitors should sign in. The server needs Tesseract.
 
-## Back up and update
+Every AI request uses the key of the owner, so there are limits: 40 AI requests for each workspace and 300 for each day (`AI_PER_VISIT`, `AI_PER_DAY`), and 20 files with 25 MB and 50 pages each. Visitors cannot change the key. This mode is tested on a computer, not yet on a hosting service.
 
-- **Back up:** close the program and copy the whole folder.
-- **Update:** replace the code, but keep the `data` folder and `.env`. Delete `.venv\ready` if `requirements.txt` changed.
+## Update
+
+Replace the code, but keep `.env`. Delete `.venv\ready` if `requirements.txt` changed.
 
 ## Measured accuracy
 
@@ -96,7 +111,7 @@ file -> text from the PDF, or OCR -> rules and AI -> every value proven on the p
 | Folder | Content |
 |---|---|
 | `docassistant/` | reading, OCR, extraction, checks, conversation, export |
-| `docassistant/web.py`, `store.py` | FastAPI server, and SQLite database with a reading queue |
+| `docassistant/web.py`, `store.py` | FastAPI server, and the temporary workspaces with a reading queue |
 | `docassistant/static/` | the interface: HTML, CSS and JavaScript, without a framework |
 | `samples/` | generator for invented documents with correct answers |
 | `evaluation/` | accuracy measurement and reports |

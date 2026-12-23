@@ -1,16 +1,17 @@
-"""Keeps documents and results in a private folder on this computer, so they survive a restart."""
+"""One workspace for each open page. Nothing is kept: closing the page or the program deletes the documents."""
 from __future__ import annotations
 
-import json
-import sqlite3
+import secrets
+import shutil
 import threading
+import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import date
 from pathlib import Path
 
-from . import ai, checks, extraction, facts, ocr, reading
+from . import ai, checks, extraction, ocr, reading
 from .models import Record
 
 
@@ -18,53 +19,58 @@ from .models import Record
 class Entry:
     id: str
     name: str
+    size: int = 0
     state: str = "waiting"  # waiting, reading, done, failed
     error: str = ""
-    added: str = ""
     record: Record | None = None
     document: reading.Document | None = None  # without the single words, to save memory
     progress: list[int] = field(default_factory=lambda: [0, 0])
 
 
+class Budget:
+    """Limits the AI use for one workspace and for one day, because every request can cost the owner money."""
+
+    def __init__(self, per_day: int = 0):
+        self.per_day, self.lock, self.day, self.used = per_day, threading.Lock(), date.today(), 0
+
+    def take(self) -> None:
+        with self.lock:
+            if self.day != date.today():
+                self.day, self.used = date.today(), 0
+            if self.per_day and self.used >= self.per_day:
+                raise ai.AiError("The AI limit for today is used up. Reading and searching without AI still work.")
+            self.used += 1
+
+
+class Limited:
+    """An AI provider that counts."""
+
+    def __init__(self, provider: ai.Provider, store: Store):
+        self.provider, self.store = provider, store
+
+    def ask(self, instructions, prompt, schema, pictures=()):
+        with self.store.lock:
+            if self.store.ai_limit and self.store.ai_used >= self.store.ai_limit:
+                raise ai.AiError("The AI limit for one visit is used up. Reading and searching without AI still work.")
+            self.store.ai_used += 1
+        self.store.budget.take()
+        return self.provider.ask(instructions, prompt, schema, pictures)
+
+
 class Store:
-    def __init__(self, folder: Path, workers: int = 2):
-        self.files = folder / "files"
+    """The documents, answers and choices of one visitor."""
+
+    def __init__(self, folder: Path, readers: threading.Semaphore | None = None, budget: Budget | None = None, ai_limit: int = 0):
+        self.files = folder
         self.files.mkdir(parents=True, exist_ok=True)
         self.lock = threading.RLock()
-        self.db = sqlite3.connect(folder / "documents.db", check_same_thread=False)
-        self.db.execute("PRAGMA journal_mode=WAL")
-        self.db.execute("CREATE TABLE IF NOT EXISTS documents (id TEXT PRIMARY KEY, number INTEGER, name TEXT, state TEXT, error TEXT,"
-                        " added TEXT, record TEXT, kind TEXT, pages TEXT)")
-        self.db.execute("CREATE TABLE IF NOT EXISTS talk (number INTEGER PRIMARY KEY, question TEXT, reply TEXT)")
-        self.db.execute("CREATE TABLE IF NOT EXISTS options (name TEXT PRIMARY KEY, value TEXT)")
-        self.db.commit()
         self.entries: dict[str, Entry] = {}
-        self.pool = ThreadPoolExecutor(workers, thread_name_prefix="reader")
-        self._load()
-
-    # --- documents
-
-    def _load(self) -> None:
-        rows = self.db.execute("SELECT id, name, state, error, added, record, kind, pages FROM documents ORDER BY number").fetchall()
-        for id_, name, state, error, added, record, kind, pages in rows:
-            entry = Entry(id_, name, state, error, added)
-            if record:
-                entry.record = Record.model_validate_json(record)
-                entry.document = reading.Document(name, b"", kind, [reading.Page(**p) for p in json.loads(pages)], entry.record.fingerprint)
-                if entry.record.method == "rules" and not entry.record.details:  # read by an older version
-                    entry.record.details = facts.collect(entry.document, entry.record)
-            self.entries[id_] = entry
-        self._check()
-        for entry in self.entries.values():  # the program was closed while reading
-            if entry.state in ("waiting", "reading"):
-                self._start(entry)
-
-    def _save(self, entry: Entry) -> None:
-        pages = entry.document and json.dumps([
-            {"number": p.number, "text": p.text, "source": p.source, "confidence": p.confidence, "tables": p.tables} for p in entry.document.pages])
-        self.db.execute("UPDATE documents SET state=?, error=?, record=?, kind=?, pages=? WHERE id=?", (
-            entry.state, entry.error, entry.record and entry.record.model_dump_json(), entry.document and entry.document.kind, pages, entry.id))
-        self.db.commit()
+        self.talk: list[dict] = []
+        self.layouts: dict[str, dict] = {}
+        self.use_ai = self.use_web = True
+        self.budget, self.ai_limit, self.ai_used = budget or Budget(), ai_limit, 0
+        self.readers = readers or threading.Semaphore(2)  # shared by all visitors, so the computer is not overloaded
+        self.pool = ThreadPoolExecutor(2 if readers is None else 1, thread_name_prefix="reader")  # one each, so nobody blocks the others
 
     def _check(self) -> None:
         checks.check_all([e.record for e in self.entries.values() if e.record])
@@ -75,44 +81,43 @@ class Store:
             unique, number = name, 2
             while unique in used:
                 unique, number = f"{stem.stem} ({number}){stem.suffix}", number + 1
-            entry = Entry(uuid.uuid4().hex, unique, added=datetime.now().isoformat(timespec="seconds"))
+            entry = Entry(uuid.uuid4().hex, unique, len(data))
             (self.files / entry.id).write_bytes(data)
-            self.db.execute("INSERT INTO documents (id, number, name, state, error, added) VALUES (?, (SELECT COALESCE(MAX(number), 0) + 1 FROM documents), ?, ?, '', ?)",
-                            (entry.id, unique, entry.state, entry.added))
-            self.db.commit()
             self.entries[entry.id] = entry
-        self._start(entry)
+            self._start(entry)
         return entry
 
     def _start(self, entry: Entry) -> None:
         self.pool.submit(self._read, entry)
 
     def _read(self, entry: Entry) -> None:
+        with self.readers:
+            with self.lock:
+                if entry.id not in self.entries:
+                    return
+                entry.state = "reading"
+            document = record = None
+            error = ""
+            try:
+                def progress(done: int, count: int) -> None:
+                    if entry.id not in self.entries:
+                        raise InterruptedError  # removed, or the visitor left
+                    entry.progress = [done, count]
+
+                document = reading.read(entry.name, self.data(entry.id), progress)
+                record = extraction.extract(document, self.provider())
+                for page in document.pages:
+                    page.words = []
+                document.data = b""
+            except (reading.ReadingError, ocr.OcrMissing) as problem:
+                error = str(problem)
+            except Exception as problem:  # one bad file must never stop the others
+                error = f"{entry.name} could not be read ({type(problem).__name__})."
         with self.lock:
             if entry.id not in self.entries:
                 return
-            entry.state = "reading"
-        document = record = None
-        error = ""
-        try:
-            def progress(done: int, count: int) -> None:
-                entry.progress = [done, count]
-
-            document = reading.read(entry.name, self.data(entry.id), progress)
-            record = extraction.extract(document, self.provider())
-            for page in document.pages:
-                page.words = []
-            document.data = b""
-        except (reading.ReadingError, ocr.OcrMissing) as problem:
-            error = str(problem)
-        except Exception as problem:  # one bad file must never stop the others
-            error = f"{entry.name} could not be read ({type(problem).__name__})."
-        with self.lock:
-            if entry.id not in self.entries:  # removed while it was being read
-                return
             entry.error, entry.state = error, "failed" if error else "done"
             entry.document, entry.record = (None, None) if error else (document, record)
-            self._save(entry)
             self._check()
 
     def read_again(self, entry: Entry) -> None:
@@ -120,19 +125,15 @@ class Store:
             if entry.state in ("waiting", "reading"):
                 return
             entry.state, entry.error, entry.progress = "waiting", "", [0, 0]
-            self._save(entry)
-        self._start(entry)
+            self._start(entry)
 
-    def change(self, entry: Entry) -> None:
+    def changed(self) -> None:
         with self.lock:
-            self._save(entry)
             self._check()
 
     def remove(self, id_: str) -> None:
         with self.lock:
             self.entries.pop(id_)
-            self.db.execute("DELETE FROM documents WHERE id=?", (id_,))
-            self.db.commit()
             (self.files / id_).unlink(missing_ok=True)
             self._check()
 
@@ -146,36 +147,94 @@ class Store:
         with self.lock:
             return [e for e in self.entries.values() if e.record and e.document and (not ids or e.id in ids)]
 
-    # --- options, conversation, AI
-
-    def option(self, name: str, default):
-        with self.lock:
-            row = self.db.execute("SELECT value FROM options WHERE name=?", (name,)).fetchone()
-        return json.loads(row[0]) if row else default
-
-    def set_option(self, name: str, value) -> None:
-        with self.lock:
-            self.db.execute("INSERT OR REPLACE INTO options VALUES (?, ?)", (name, json.dumps(value)))
-            self.db.commit()
-
     def provider(self) -> ai.Provider | None:
-        return ai.connect() if self.option("use_ai", True) else None
-
-    def talk(self) -> list[dict]:
-        with self.lock:
-            rows = self.db.execute("SELECT question, reply FROM talk ORDER BY number").fetchall()
-        return [{"question": q, "reply": json.loads(r)} for q, r in rows]
-
-    def add_talk(self, question: str, reply: dict) -> None:
-        with self.lock:
-            self.db.execute("INSERT INTO talk (question, reply) VALUES (?, ?)", (question, json.dumps(reply)))
-            self.db.commit()
-
-    def clear_talk(self) -> None:
-        with self.lock:
-            self.db.execute("DELETE FROM talk")
-            self.db.commit()
+        provider = ai.connect() if self.use_ai else None
+        return provider and Limited(provider, self)
 
     def close(self) -> None:
-        self.pool.shutdown(wait=True, cancel_futures=True)
-        self.db.close()
+        with self.lock:
+            self.entries.clear()
+            self.talk.clear()
+        self.pool.shutdown(wait=False, cancel_futures=True)
+        shutil.rmtree(self.files, ignore_errors=True)
+
+
+@dataclass
+class Workspace:
+    store: Store
+    seen: float
+    pages: set[str] = field(default_factory=set)  # browser pages that are open. After a refresh it is a new one
+    heard: float = 0.0
+
+
+class Workspaces:
+    GRACE = 60  # seconds. A refreshed page comes back within this time
+    SILENT = 15 * 60  # an open page gives a sign every 30 seconds. Without one, the browser crashed or the phone stopped it
+    IDLE = 60 * 60  # a page that was left open without being used
+    MOST = 200
+
+    def __init__(self, folder: Path, ai_per_visit: int = 0, ai_per_day: int = 0):
+        self.folder, self.ai_per_visit, self.budget = folder, ai_per_visit, Budget(ai_per_day)
+        shutil.rmtree(folder, ignore_errors=True)  # left over if the computer went off
+        folder.mkdir(parents=True, exist_ok=True)
+        self.lock, self.readers = threading.Lock(), threading.Semaphore(2)
+        self.open: dict[str, Workspace] = {}
+        self.stopped = threading.Event()
+        threading.Thread(target=self._clean, daemon=True).start()
+
+    def new(self) -> str | None:
+        """The secret name of a new, empty workspace, or None if too many are open."""
+        self.sweep()
+        with self.lock:
+            if len(self.open) >= self.MOST:
+                return None
+            name = secrets.token_urlsafe(32)
+            store = Store(self.folder / uuid.uuid4().hex, self.readers, self.budget, self.ai_per_visit)
+            self.open[name] = Workspace(store, time.monotonic())
+            return name
+
+    def get(self, name: str, page: str) -> Store | None:
+        with self.lock:
+            found = self.open.get(name)
+            if not found:
+                return None
+            found.seen = time.monotonic()
+            if page and len(found.pages) < 50:
+                found.pages.add(page)
+            return found.store
+
+    def leave(self, name: str, page: str) -> None:
+        with self.lock:
+            if name in self.open:
+                self.open[name].pages.discard(page)
+                self.open[name].seen = time.monotonic()
+
+    def alive(self, name: str) -> bool:
+        """The page is still open. This does not count as using it."""
+        with self.lock:
+            if name in self.open:
+                self.open[name].heard = time.monotonic()
+            return name in self.open
+
+    def delete(self, name: str) -> None:
+        with self.lock:
+            found = self.open.pop(name, None)
+        if found:
+            found.store.close()
+
+    def sweep(self) -> None:
+        now = time.monotonic()
+        with self.lock:
+            old = [n for n, w in self.open.items() if now - w.seen > (self.IDLE if w.pages else self.GRACE) or now - max(w.seen, w.heard) > self.SILENT]
+        for name in old:
+            self.delete(name)
+
+    def _clean(self) -> None:
+        while not self.stopped.wait(15):
+            self.sweep()
+
+    def close(self) -> None:
+        self.stopped.set()
+        for name in list(self.open):
+            self.delete(name)
+        shutil.rmtree(self.folder, ignore_errors=True)

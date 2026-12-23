@@ -16,6 +16,11 @@ def client(folder):
     return TestClient(web.create_app(folder), base_url="http://127.0.0.1:8620", headers=SAFE)
 
 
+def begin(c, page="page-1"):
+    """Headers of a new visitor."""
+    return {"X-Workspace": c.post("/api/workspace").json()["workspace"], "X-Page": page}
+
+
 @pytest.fixture(autouse=True)
 def private_settings(monkeypatch, tmp_path):
     monkeypatch.setattr(settings, "ENV_FILE", tmp_path / ".env")
@@ -25,6 +30,7 @@ def private_settings(monkeypatch, tmp_path):
 @pytest.fixture
 def app(tmp_path):
     with client(tmp_path / "data") as c:
+        c.headers.update(begin(c))
         yield c
 
 
@@ -67,28 +73,98 @@ def test_wrong_corrections_change_nothing(values, app, invoice):
     assert app.get(f"/api/documents/{id_}").json() == before
 
 
-def test_everything_is_still_there_after_a_restart(tmp_path, invoice):
-    with client(tmp_path / "data") as app:
-        id_ = add(app, "a.pdf", invoice[0])
-        add(app, "contract.pdf", text_pdf(CONTRACT))
-        wait(app)
-        app.patch(f"/api/documents/{id_}", json={"values": {"supplier": "Neuer Name GmbH"}})
-        app.post("/api/chat", json={"question": "Are pets allowed?"})
-        before = app.get(f"/api/documents/{id_}").json()
-    with client(tmp_path / "data") as app:
-        assert app.get(f"/api/documents/{id_}").json() == before
-        assert before["fields"][0]["value"] == "Neuer Name GmbH"
-        assert app.get("/api/chat").json()[0]["reply"]["sources"][0]["page"] == 2
-        assert app.get(f"/api/documents/{id_}/pages/1").status_code == 200
+def test_visitors_do_not_see_each_other(tmp_path, invoice):
+    with client(tmp_path) as c:
+        a, b = begin(c), begin(c)
+        id_ = c.post("/api/documents", files={"files": ("a.pdf", invoice[0])}, headers=a).json()[0]["id"]
+        for _ in range(300):
+            if c.get("/api/state", headers=a).json()["documents"][0]["state"] == "done":
+                break
+            time.sleep(0.1)
+        c.post("/api/chat", json={"question": "Total?"}, headers=a)
+        assert c.get("/api/state", headers=b).json()["documents"] == [] and c.get("/api/chat", headers=b).json() == []
+        for method, path in [("GET", ""), ("GET", "/pages/1"), ("GET", "/file"), ("DELETE", ""), ("POST", "/read")]:
+            assert c.request(method, f"/api/documents/{id_}{path}", headers=b).status_code == 404
+        assert c.get(f"/api/export/xlsx?document={id_}", headers=b).status_code == 409
+        c.post("/api/ai", json={"on": False}, headers=b)
+        assert c.app.state.workspaces.open[a["X-Workspace"]].store.use_ai
+        for wrong in ({}, {"X-Workspace": "guess"}):
+            assert c.get("/api/state", headers=wrong).status_code == 410
 
 
-def test_reading_goes_on_after_a_crash(tmp_path, invoice, monkeypatch):
-    with monkeypatch.context() as m:
-        m.setattr(store.Store, "_start", lambda self, entry: None)  # the program stops before it reads
-        with client(tmp_path / "data") as app:
-            add(app, "a.pdf", invoice[0])
-    with client(tmp_path / "data") as app:
-        assert wait(app)["a.pdf"]["status"] == "accepted"
+def test_closing_deletes_but_refreshing_does_not(tmp_path, invoice, monkeypatch):
+    clock = [1000.0]
+    monkeypatch.setattr(store.time, "monotonic", lambda: clock[0])
+    with client(tmp_path) as c:
+        spaces, a = c.app.state.workspaces, begin(c, "first")
+        c.post("/api/documents", files={"files": ("a.pdf", b"text of a file")}, headers=a)
+        new_page = a | {"X-Page": "second"}
+        assert c.get("/api/state", headers=new_page).status_code == 200  # refresh: the new page can be faster than the old one
+        c.post("/api/leave", headers=a)
+        clock[0] += spaces.GRACE + 1
+        spaces.sweep()
+        assert len(c.get("/api/state", headers=new_page).json()["documents"]) == 1
+        c.post("/api/leave", headers=new_page)
+        clock[0] += spaces.GRACE - 1
+        spaces.sweep()
+        assert spaces.open
+        clock[0] += 2
+        spaces.sweep()
+        assert c.get("/api/state", headers=a).status_code == 410 and not list(tmp_path.iterdir())
+
+
+def test_unused_and_deleted_workspaces(tmp_path, monkeypatch):
+    clock = [1000.0]
+    monkeypatch.setattr(store.time, "monotonic", lambda: clock[0])
+    with client(tmp_path) as c:
+        spaces, a, b = c.app.state.workspaces, begin(c), begin(c)
+        for h in (a, b):
+            c.get("/api/state", headers=h)
+        c.delete("/api/workspace", headers=a)
+        assert c.get("/api/state", headers=a).status_code == 410 and c.get("/api/state", headers=b).status_code == 200
+        for _ in range(4):  # an open page keeps its documents, but not for ever
+            assert c.post("/api/alive", headers=b).json()["open"]
+            clock[0] += spaces.SILENT - 1
+            spaces.sweep()
+            assert spaces.open
+        c.post("/api/alive", headers=b)
+        clock[0] += 5
+        spaces.sweep()
+        assert not spaces.open and not list(tmp_path.iterdir())
+
+
+def test_crashed_browser(tmp_path, monkeypatch):
+    clock = [1000.0]
+    monkeypatch.setattr(store.time, "monotonic", lambda: clock[0])
+    with client(tmp_path) as c:
+        spaces, a = c.app.state.workspaces, begin(c)
+        c.get("/api/state", headers=a)
+        clock[0] += spaces.SILENT + 1
+        spaces.sweep()
+        assert not spaces.open and not list(tmp_path.iterdir())
+
+
+def test_leaving_while_reading(tmp_path, picture):
+    with client(tmp_path) as c:
+        a = begin(c)
+        c.post("/api/documents", files=[("files", (f"{i}.png", saved(picture))) for i in range(3)], headers=a)
+        time.sleep(0.5)
+        c.delete("/api/workspace", headers=a)
+        b = begin(c)  # the next visitor is not blocked
+        c.headers.update(b)
+        add(c, "a.txt", b"Total: EUR 5.00")
+        assert wait(c)["a.txt"]["state"] == "done"
+
+
+def test_nothing_is_left_after_closing_the_program(tmp_path, invoice):
+    folder = tmp_path / "open"
+    (folder / "left over").mkdir(parents=True)
+    with client(folder) as c:
+        assert not list(folder.iterdir())
+        c.headers.update(begin(c))
+        add(c, "a.pdf", invoice[0])
+        assert list(folder.glob("*/*"))
+    assert not folder.exists()
 
 
 def test_bad_file_does_not_stop_the_others(app, invoice):
@@ -113,7 +189,7 @@ def test_remove(app, invoice, tmp_path):
     id_ = add(app, "a.pdf", invoice[0])
     wait(app)
     assert app.delete(f"/api/documents/{id_}").status_code == 200
-    assert app.get(f"/api/documents/{id_}").status_code == 404 and not list((tmp_path / "data" / "files").iterdir())
+    assert app.get(f"/api/documents/{id_}").status_code == 404 and not list((tmp_path / "data").glob("*/*"))
 
 
 def test_dangerous_file_name_and_size(app, monkeypatch, tmp_path):
@@ -155,12 +231,18 @@ def test_ai_and_conversation(app, invoice, fake_ai, monkeypatch):
     ai.answer = {"found": True, "answer": "From them.", "quotes": [{"document": "a.pdf", "page": 1, "text": invoice[1]["supplier"]}]}
     reply = app.post("/api/chat", json={"question": "Who sent it?", "documents": [id_]}).json()
     assert reply["sources"][0]["id"] == id_
-    app.post("/api/chat", json={"question": "And now?"})
+    app.post("/api/chat", json={"question": "And here?", "documents": [id_]})
     assert "Who sent it?" in ai.calls[1][1]
+    app.delete("/api/chat")
+    app.post("/api/chat", json={"question": "Who sent it?", "documents": [id_]})
+    app.post("/api/chat", json={"question": "And now?"})
     from docassistant.ai import AiError
     ai.answer = AiError("The AI limit is used up")
     failed = app.post("/api/chat", json={"question": "Again?"})
     assert failed.status_code == 502 and "limit" in failed.json()["detail"] and len(app.get("/api/chat").json()) == 2
+    assert [len(app.get(f"/api/chat?document={d}").json()) for d in (id_, "other", "")] == [1, 0, 2]
+    app.delete(f"/api/chat?document={id_}")
+    assert [t["question"] for t in app.get("/api/chat").json()] == ["And now?"]
     app.delete("/api/chat")
     assert app.get("/api/chat").json() == []
 
@@ -184,11 +266,17 @@ def test_questions_need_a_document(app):
 PASSWORD = "correct horse battery"
 
 
+def saved(image):
+    out = io.BytesIO()
+    image.save(out, "PNG")
+    return out.getvalue()
+
+
 def online(folder, password=PASSWORD):
     return TestClient(web.create_app(folder, "docs.example.com", password), base_url="https://docs.example.com", headers=SAFE)
 
 
-def test_online_needs_a_long_password(tmp_path):
+def test_online_password_must_be_long(tmp_path):
     with pytest.raises(ValueError):
         web.create_app(tmp_path, "docs.example.com", "short")
 
@@ -197,7 +285,7 @@ def test_online_shows_nothing_before_sign_in(tmp_path):
     with online(tmp_path) as c:
         assert c.get("/").status_code == 200
         for method, path in [("GET", "/api/state"), ("GET", "/api/chat"), ("GET", "/api/export/xlsx"), ("GET", "/api/documents/x/pages/1"),
-                             ("POST", "/api/key"), ("POST", "/api/documents"), ("DELETE", "/api/documents/x"), ("PUT", "/api/layouts/x")]:
+                             ("POST", "/api/key"), ("POST", "/api/workspace"), ("POST", "/api/leave"), ("POST", "/api/documents"), ("DELETE", "/api/documents/x"), ("PUT", "/api/layouts/x")]:
             assert c.request(method, path).status_code == 401, path
         assert c.get("/api/state", headers={"Host": "other.example.com"}).status_code == 403
         for cookie in ("", "9999999999.", "9999999999.abc", "²." + "a" * 64, "x.y"):
@@ -211,6 +299,7 @@ def test_online_sign_in_and_out(tmp_path):
         assert reply.status_code == 200
         for part in ("Secure", "HttpOnly", "SameSite=strict", "Path=/"):
             assert part in reply.headers["set-cookie"]
+        c.headers.update(begin(c))
         assert c.get("/api/state").json()["online"] is True
         session = c.cookies[web.COOKIE]
         assert c.post("/api/logout").status_code == 200
@@ -249,3 +338,38 @@ def test_new_file_kinds_samples_and_single_download(app):
     assert one["Invoices"].max_row == 2
     file = app.get(f"/api/documents/{pdf['id']}/file")
     assert file.content[:4] == b"%PDF" and file.headers["content-disposition"].startswith("attachment")
+
+
+def test_open_to_visitors_with_limits(tmp_path, monkeypatch, fake_ai):
+    from docassistant import ai
+    monkeypatch.setenv("GEMINI_API_KEY", "owner-key-1234567890")
+    monkeypatch.setenv("AI_PER_VISIT", "3")
+    monkeypatch.setenv("AI_PER_DAY", "4")
+    monkeypatch.setattr(ai, "connect", lambda: fake_ai({"found": False, "answer": "No", "document_type": "other", "summary": "A total.", "details": []}))
+    monkeypatch.setattr(settings, "ONLINE_FILES", 2)
+    monkeypatch.setattr(settings, "ONLINE_FILE_MB", 1)
+    with online(tmp_path, "") as c:
+        a, b = begin(c), begin(c)
+        c.headers.update(a)
+        assert c.post("/api/key", json={"key": "visitor-key-123456"}).status_code == 403 and not settings.ENV_FILE.exists()
+        assert c.post("/api/documents", files={"files": ("big.txt", b"x" * 1_100_000)}).status_code == 413
+        assert c.post("/api/documents", files={"files": ("big.txt", b"x" * 3_000_000)}).status_code == 413
+        used = c.app.state.workspaces.open[a["X-Workspace"]].store
+        used.ai_used = 2
+        c.app.state.workspaces.budget.used = 2
+        add(c, "a.txt", b"Total: EUR 5.00")  # the third request, its answer cannot be used
+        wait(c)
+        reply = c.post("/api/chat", json={"question": "Total?"})
+        assert reply.status_code == 502 and "one visit" in reply.json()["detail"]
+        c.headers.update(b)
+        add(c, "b.txt", b"Total: EUR 6.00")
+        wait(c)
+        assert "for today" in c.post("/api/chat", json={"question": "Total?"}).json()["detail"]
+        add(c, "c.txt", b"x y z")
+        assert "room" in c.post("/api/documents", files={"files": ("d.txt", b"x")}).json()["detail"]
+
+
+def test_too_many_visitors(tmp_path, monkeypatch):
+    monkeypatch.setattr(store.Workspaces, "MOST", 2)
+    with client(tmp_path) as c:
+        assert [c.post("/api/workspace").status_code for _ in range(3)] == [200, 200, 503]
