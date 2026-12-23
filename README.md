@@ -117,6 +117,17 @@ file -> text from the PDF, or OCR -> rules and AI -> every value proven on the p
 | `evaluation/` | accuracy measurement and reports |
 | `tests/` | automatic tests: `pip install -r requirements-dev.txt`, then `python -m pytest` |
 
+## What I used and why
+
+| Used | Reason |
+|---|---|
+| **FastAPI** | Reading a file takes time. The server answers at once and shows the progress while the work goes on in the background. |
+| **Rules first, then Gemini** | Fixed rules read common invoices without cost. The AI adds summaries, details of any document and answers. |
+| **Tesseract and OpenCV** | OpenCV straightens photos and scans, then Tesseract reads the text on the computer itself. |
+| **Checked quotes and Python Decimal** | A quote is shown only if it really stands in the file. Python adds the amounts exactly, because a language model can miscalculate. |
+| **Memory instead of a database** | Documents are private. Each tab has its own workspace, and nothing needs to stay after it is closed. |
+| **HTML, CSS and JavaScript** | A small interface without a framework loads quickly and works on phone, tablet and laptop. |
+
 ## Limits
 
 Handwriting is not reliable. Without AI, only invoices and bank statements with common labels are turned into fields. "Accepted" means that all checks passed, not that a mistake is impossible.
