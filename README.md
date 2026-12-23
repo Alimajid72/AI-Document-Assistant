@@ -31,7 +31,7 @@ Old `.doc`, `.xls` and `.ppt` files, and files with a password, must be saved in
 - **Checks instead of guessing:** sums, VAT, dates, duplicates, scan quality. A value that the AI gives but that is not on the page goes to review.
 - **Conversation (with AI):** ask in any language. Answers come with file, page and quote. The program checks that the quote is really there and does the arithmetic itself. Without AI, it shows the best matching passages.
 - **Advice (with AI):** ask for an explanation, an opinion or a solution, or disagree. The AI’s own view stands in a separate box, never mixed with what the document says.
-- **Background knowledge (optional):** if the answer is not in the document, the program can look on Wikipedia and shows the link and a checked quote. It is off until the owner enters a contact in `.env`, because Wikipedia asks for one. It has automatic tests, but has not been used with live searches yet.
+- **Background knowledge (optional):** if the answer is not in the document, the program can look on Wikipedia and shows the link and a checked quote. It is off until the owner enters a contact in `.env`, because Wikipedia asks for one. This is general information and may not fit your case.
 - **Voice in English and Urdu:** your words appear while you speak. Nothing is sent until you press Send. This uses the speech recognition of the browser (Chrome, Edge or Safari).
 - **Tables:** totals, averages and ranges of Excel and CSV columns are calculated by the program, not by the AI.
 - **Works on phone, tablet and laptop**, in light and dark.

@@ -37,3 +37,12 @@ class FakeAi:
 @pytest.fixture
 def fake_ai():
     return FakeAi
+
+
+@pytest.fixture(autouse=True)
+def no_real_settings(tmp_path_factory, monkeypatch):
+    """Tests never read the key or the contact of the owner."""
+    from docassistant import settings
+    monkeypatch.setattr(settings, "ENV_FILE", tmp_path_factory.mktemp("settings") / ".env")
+    for name in ("GEMINI_API_KEY", "WIKIPEDIA_CONTACT"):
+        monkeypatch.delenv(name, raising=False)

@@ -370,7 +370,8 @@ function drawTurn(question, reply) {
     if (reply.web) {
       box.append(el("div", { className: "advice web" }, el("b", {}, icon("globe"), "From Wikipedia, not from the document"), el("div", { dir: "auto", textContent: reply.web.text }),
         ...reply.web.sources.filter((s) => s.url.startsWith("https://en.wikipedia.org/")).map((s) => el("p", {},
-          el("a", { href: s.url, target: "_blank", rel: "noopener noreferrer", textContent: s.title }), ` “${s.text}”`))));
+          el("a", { href: s.url, target: "_blank", rel: "noopener noreferrer", textContent: s.title }), ` “${s.text}”`)),
+        reply.web.sources.length ? el("p", { className: "hint", textContent: "General information. It may not fit your case. Text from Wikipedia, licence CC BY-SA 4.0." }) : ""));
     }
     if (reply.advice) box.append(el("div", { className: "advice" }, el("b", {}, icon("spark"), "The AI’s own view, not from the document"), el("div", { dir: "auto", textContent: reply.advice })));
   }
